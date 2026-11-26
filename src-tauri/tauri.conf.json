@@ -1,0 +1,26 @@
+{
+  "productName": "DetailingMax",
+  "version": "0.1.0",
+  "identifier": "com.detailingmax.studio",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "DetailingMax",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 1100,
+        "minHeight": 680,
+        "decorations": false
+      }
+    ]
+  },
+  "bundle": {
+    "active": false
+  }
+}

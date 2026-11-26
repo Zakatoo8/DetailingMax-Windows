@@ -1,0 +1,53 @@
+import * as Dialog from '@radix-ui/react-dialog'
+import * as Toggle from '@radix-ui/react-toggle-group'
+import { Plus, Settings, X } from 'lucide-react'
+import type { ComponentProps, ReactNode } from 'react'
+import { ru } from '../../i18n/ru'
+
+export function Button({ ghost, className = '', ...props }: ComponentProps<'button'> & { ghost?: boolean }) {
+  return <button type="button" {...props} className={`btn ${ghost ? 'ghost' : ''} ${className}`} />
+}
+export function Badge({ index }: { index: number }) {
+  return <span className="badge" data-status={index}>{ru.statuses[index]}</span>
+}
+export function Segmented({ options, value, onChange, label }: {
+  options: readonly string[], value: string, onChange: (v: string) => void, label: string
+}) {
+  return <Toggle.Root className="seg" type="single" value={value} aria-label={label} onValueChange={v => { if (v) onChange(v) }}>
+    {options.map(option => <Toggle.Item value={option} key={option}>{option}</Toggle.Item>)}
+  </Toggle.Root>
+}
+export function Card({ children }: { children: ReactNode }) {
+  return <div className="card">{children}</div>
+}
+export function Field({ label, ...props }: ComponentProps<'input'> & { label: string }) {
+  return <label className="field"><span>{label}</span><input {...props} /></label>
+}
+export function Modal({ open, onChange, title, children }: {
+  open: boolean, onChange: (open: boolean) => void, title: string, children: ReactNode
+}) {
+  return <Dialog.Root open={open} onOpenChange={onChange}><Dialog.Portal>
+    <Dialog.Overlay className="veil" />
+    <Dialog.Content className="modal" aria-describedby={undefined}>
+      <Dialog.Title>{title}</Dialog.Title>
+      <Dialog.Close className="close" aria-label={ru.close}><X size={18} strokeWidth={1.5} /></Dialog.Close>
+      {children}
+    </Dialog.Content>
+  </Dialog.Portal></Dialog.Root>
+}
+export function Toast({ children }: { children: ReactNode }) {
+  return <div className="toast" role="status">{children}</div>
+}
+export function Plate({ children }: { children: ReactNode }) {
+  return <span className="plate">{children}</span>
+}
+export const tabs = ['cars', 'calendar', 'goods', 'clients', 'settings'] as const
+export type Tab = typeof tabs[number]
+export function Dock({ active, onChange, onAdd }: { active: Tab, onChange: (tab: Tab) => void, onAdd: () => void }) {
+  return <nav className="dock">{tabs.map((tab, index) => <div className="dock-item" key={tab}>
+    {index === 2 && <button className="plus" aria-label={ru.add} onClick={onAdd}><Plus size={20} strokeWidth={1.5} /></button>}
+    <button aria-label={ru[tab]} aria-current={active === tab ? 'page' : undefined} onClick={() => onChange(tab)}>
+      {tab === 'settings' ? <Settings size={19} strokeWidth={1.5} /> : ru[tab]}
+    </button>
+  </div>)}</nav>
+}
