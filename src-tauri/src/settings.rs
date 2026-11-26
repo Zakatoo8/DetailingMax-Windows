@@ -1,0 +1,77 @@
+use rusqlite::{params, Connection, OptionalExtension};
+use std::{path::Path, sync::Mutex};
+use tauri::{AppHandle, Manager};
+
+#[derive(Default)]
+pub struct Settings(Mutex<Option<Connection>>);
+
+fn open(path: &Path) -> Result<Connection, Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(path)?;
+    let mut db = Connection::open(path.join("detailingmax.sqlite3"))?;
+    db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version == 0 {
+        tx.execute_batch(
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             PRAGMA user_version = 1;",
+        )?;
+    }
+    tx.commit()?;
+    Ok(db)
+}
+
+fn with_db<T>(
+    app: &AppHandle,
+    operation: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+) -> Result<T, String> {
+    let state = app.state::<Settings>();
+    let mut connection = state.0.lock().map_err(|e| e.to_string())?;
+    if connection.is_none() {
+        let path = if cfg!(debug_assertions) {
+            std::env::var_os("DETAILINGMAX_TEST_DATA").map(std::path::PathBuf::from)
+        } else {
+            None
+        };
+        let path = match path {
+            Some(path) => path,
+            None => app.path().app_data_dir().map_err(|e| e.to_string())?,
+        };
+        *connection = Some(open(&path).map_err(|e| e.to_string())?);
+    }
+    operation(connection.as_ref().expect("initialized connection")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_setting(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_db(&app, |db| {
+            db.query_row("SELECT value FROM settings WHERE key = ?1", [&key], |row| {
+                row.get(0)
+            })
+            .optional()
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    let value = value.trim().to_owned();
+    if key == "user_name" && (value.is_empty() || value.chars().count() > 40) {
+        return Err("Invalid user name".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        with_db(&app, |db| {
+            db.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

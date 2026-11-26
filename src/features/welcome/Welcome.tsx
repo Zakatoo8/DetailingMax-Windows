@@ -1,0 +1,78 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
+import { getSetting, setSetting } from '../../db/settings'
+import { ru } from '../../i18n/ru'
+import { Button } from '../../components/ui'
+
+export function Welcome({ onFinish }: { onFinish: () => void }) {
+  const reduced = useReducedMotion()
+  const [name, setName] = useState<string | null | undefined>()
+  const [input, setInput] = useState('')
+  const [readyForPrompt, setReadyForPrompt] = useState(false)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let alive = true
+    getSetting('user_name').then(
+      value => { if (alive) setName(value) },
+      () => { if (alive) setError(ru.databaseError) },
+    )
+    return () => { alive = false }
+  }, [attempt])
+  useEffect(() => {
+    const timer = setTimeout(() => setReadyForPrompt(true), reduced ? 0 : 2200)
+    return () => clearTimeout(timer)
+  }, [reduced])
+  const message = name ? ru.greeting(name) : ''
+  useEffect(() => {
+    if (!message) return
+    const delay = reduced ? 350 : Math.min(2950, 1500 + Array.from(message).length * 45)
+    const timer = setTimeout(onFinish, delay)
+    return () => clearTimeout(timer)
+  }, [message, onFinish, reduced])
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    const value = input.trim()
+    if (!value || Array.from(value).length > 40 || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      await setSetting('user_name', value)
+      setName(value)
+    } catch {
+      setError(ru.saveNameError)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <motion.section className="welcome" exit={{ opacity: 0, scale: reduced ? 1 : 1.05 }}
+    transition={{ duration: reduced ? .15 : 1 }}>
+    <motion.div className="welcome-logo" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+      transition={{ delay: reduced ? 0 : .4, duration: reduced ? .15 : 1.2 }}>DETAILINGMAX</motion.div>
+    {message && <div className="greeting" aria-label={message}>
+      {reduced ? message : Array.from(message).map((char, index) => <motion.span key={index} aria-hidden
+        initial={{ opacity: 0, filter: 'blur(12px)', y: 10 }}
+        animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
+        transition={{ duration: .7, delay: index * .045, ease: [.2, .8, .2, 1] }}>
+        {char === ' ' ? '\u00a0' : char}
+      </motion.span>)}
+    </div>}
+    {name === null && readyForPrompt && <motion.form className="name-form" onSubmit={save}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? .15 : .8 }}>
+      <label htmlFor="user-name">{ru.askName}</label>
+      <input id="user-name" autoFocus maxLength={40} value={input} onChange={event => setInput(event.target.value)} disabled={saving} />
+      {error && <p role="alert">{error}</p>}
+    </motion.form>}
+    {name === undefined && error && <div className="name-form">
+      <p role="alert">{error}</p>
+      <Button onClick={() => { setError(''); setAttempt(attempt + 1) }}>{ru.retry}</Button>
+    </div>}
+    <div className="load-track" aria-hidden="true">
+      <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: name === undefined ? .9 : 1 }}
+        transition={{ duration: reduced ? 0 : 3.6, ease: 'easeOut' }} />
+    </div>
+  </motion.section>
+}

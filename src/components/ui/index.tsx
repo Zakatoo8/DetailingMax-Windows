@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Toggle from '@radix-ui/react-toggle-group'
+import { motion, useReducedMotion } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { ru } from '../../i18n/ru'
@@ -43,11 +44,13 @@ export function Plate({ children }: { children: ReactNode }) {
 }
 export const tabs = ['cars', 'calendar', 'goods', 'clients', 'settings'] as const
 export type Tab = typeof tabs[number]
-export function Dock({ active, onChange, onAdd }: { active: Tab, onChange: (tab: Tab) => void, onAdd: () => void }) {
-  return <nav className="dock">{tabs.map((tab, index) => <div className="dock-item" key={tab}>
+export function Dock({ active, onChange, onAdd, animated = false }: { active: Tab, onChange: (tab: Tab) => void, onAdd: () => void, animated?: boolean }) {
+  const reduced = useReducedMotion()
+  return <nav className="dock" data-animated={animated && !reduced}>{tabs.map((tab, index) => <div className="dock-item" key={tab}>
     {index === 2 && <button className="plus" aria-label={ru.add} onClick={onAdd}><Plus size={20} strokeWidth={1.5} /></button>}
     <button aria-label={ru[tab]} aria-current={active === tab ? 'page' : undefined} onClick={() => onChange(tab)}>
-      {tab === 'settings' ? <Settings size={19} strokeWidth={1.5} /> : ru[tab]}
+      {animated && !reduced && active === tab && <motion.span className="dock-selection" layoutId="dock-selection" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+      <span className="dock-caption">{tab === 'settings' ? <Settings size={19} strokeWidth={1.5} /> : ru[tab]}</span>
     </button>
   </div>)}</nav>
 }

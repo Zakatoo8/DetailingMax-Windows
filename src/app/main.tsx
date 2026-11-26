@@ -11,6 +11,7 @@ import '@fontsource/manrope/800.css'
 import { Badge, Button, Card, Dock, Field, Modal, Plate, Segmented, Toast, type Tab } from '../components/ui'
 import { ru } from '../i18n/ru'
 import { resolveTheme } from '../lib/theme'
+import { Workspace } from './Workspace'
 import './style.css'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
@@ -41,7 +42,7 @@ function App() {
         <button aria-label={ru.close} onClick={() => void windowApi.close()}><X size={14} /></button>
       </>}
     </header>
-    {import.meta.env.DEV && location.pathname === '/dev' && <Gallery />}
+    {import.meta.env.DEV && location.pathname === '/dev' ? <Gallery /> : <Workspace />}
   </>
 }
 
