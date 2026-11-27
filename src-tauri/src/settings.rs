@@ -63,14 +63,18 @@ pub async fn get_setting(app: AppHandle, key: String) -> Result<Option<String>, 
 #[tauri::command]
 pub async fn get_welcome_name(app: AppHandle) -> Result<Option<String>, String> {
     let name = get_setting(app, "user_name".into()).await?;
-    Ok(if cfg!(debug_assertions) { None } else { name })
+    Ok(if cfg!(debug_assertions) {
+        None
+    } else {
+        name.filter(|name| valid_user_name(name))
+    })
 }
 
 #[tauri::command]
 pub async fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
     let value = value.trim().to_owned();
-    if key == "user_name" && (value.is_empty() || value.chars().count() > 40) {
-        return Err("Введите имя длиной от 1 до 40 символов.".into());
+    if key == "user_name" && !valid_user_name(&value) {
+        return Err("Введите имя кириллицей, до 40 символов.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         with_db(&app, |db| {
@@ -84,4 +88,29 @@ pub async fn set_setting(app: AppHandle, key: String, value: String) -> Result<(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn valid_user_name(name: &str) -> bool {
+    fn russian_letter(ch: char) -> bool {
+        matches!(ch, 'А'..='Я' | 'а'..='я' | 'Ё' | 'ё')
+    }
+    name.chars().any(russian_letter)
+        && name.chars().count() <= 40
+        && name
+            .chars()
+            .all(|ch| russian_letter(ch) || matches!(ch, ' ' | '-'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_user_name;
+
+    #[test]
+    fn rejects_invalid_owner_names() {
+        assert!(valid_user_name("Анна-Мария"));
+        assert!(valid_user_name("Артём Ёлкин"));
+        assert!(!valid_user_name("Max"));
+        assert!(!valid_user_name("Мax"));
+        assert!(!valid_user_name("-"));
+    }
 }
