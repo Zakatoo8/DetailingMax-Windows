@@ -1,7 +1,13 @@
 import { invoke } from '@tauri-apps/api/core'
 
 export type SearchHit={kind:'client'|'order'|'stock'|'special'|'service';id:number;name:string;detail:string}
+export interface BackupStatus {
+  enabled:boolean;minutes:number;directory:string;actualDirectory:string;available:boolean;last:string|null;error:boolean
+}
 export const preferences={
+  backupStatus:()=>invoke<BackupStatus|null>('backup_status'),
+  configureBackups:(draft:{enabled:boolean;minutes:number;directory:string})=>invoke<void>('configure_backups',{draft}),
+  backupNow:()=>invoke<void>('backup_now'),
   info:()=>invoke<{version:string;path:string}>('get_app_info'),
   backup:(path:string)=>invoke<void>('create_backup',{path}),
   checkBackup:(path:string)=>invoke<void>('validate_backup',{path}),

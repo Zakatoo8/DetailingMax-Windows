@@ -9,11 +9,11 @@ import { ru } from '../../i18n/ru'
 export function Button({ ghost, className = '', ...props }: ComponentProps<'button'> & { ghost?: boolean }) {
   return <button type="button" {...props} className={`btn ${ghost ? 'ghost' : ''} ${className}`} />
 }
-export function Toggle({ label, checked, onChange }: {
-  label: string; checked: boolean; onChange: (checked: boolean) => void
+export function Toggle({ label, checked, onChange, disabled }: {
+  label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean
 }) {
   return <button className="ui-toggle" type="button" role="switch" aria-label={label}
-    aria-checked={checked} onClick={() => onChange(!checked)}><span /></button>
+    aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>
 }
 export function Badge({ index }: { index: number }) {
   return <span className="badge" data-status={index}>{ru.statuses[index]}</span>

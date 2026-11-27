@@ -10,8 +10,6 @@ use std::{
 };
 use tauri::AppHandle;
 
-const DAY: u64 = 86_400;
-const RETAIN: usize = 7;
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn now() -> u64 {
@@ -57,64 +55,6 @@ fn validate(path: &Path) -> Result<Connection, Error> {
         from.prepare(sql)?;
     }
     Ok(from)
-}
-
-fn recent(directory: &Path) -> Result<Vec<(u64, PathBuf)>, Error> {
-    let mut copies = vec![];
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?;
-        if !entry.file_type()?.is_file() {
-            continue;
-        }
-        let name = entry.file_name();
-        if let Some(day) = name
-            .to_str()
-            .and_then(|name| name.strip_prefix("auto-"))
-            .and_then(|name| name.strip_suffix(".sqlite3"))
-            .and_then(|n| n.parse::<u64>().ok())
-        {
-            copies.push((day, entry.path()));
-        }
-    }
-    copies.sort_unstable_by(|a, b| b.0.cmp(&a.0));
-    Ok(copies)
-}
-
-fn daily(db: &Connection, directory: &Path, day: u64) -> Result<(), Error> {
-    fs::create_dir_all(directory)?;
-    let target = directory.join(format!("auto-{day}.sqlite3"));
-    if !target.exists() {
-        let staging = directory.join(format!(".auto-{day}-{}.sqlite3", std::process::id()));
-        let result =
-            vacuum(db, &staging).and_then(|_| fs::rename(&staging, &target).map_err(Into::into));
-        if result.is_err() && staging.exists() {
-            let _ = fs::remove_file(&staging);
-        }
-        result?;
-    }
-    for (_, path) in recent(directory)?.into_iter().skip(RETAIN) {
-        fs::remove_file(path)?;
-    }
-    Ok(())
-}
-
-pub fn schedule(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        match data_dir(&app) {
-            Ok(path) => {
-                if let Err(error) = crate::settings::with_db(&app, |db| {
-                    if let Err(error) = daily(db, &path.join("Backups"), now() / DAY) {
-                        eprintln!("Автокопия: {error}");
-                    }
-                    Ok(())
-                }) {
-                    eprintln!("Автокопия: {error}");
-                }
-            }
-            Err(error) => eprintln!("Автокопия: {error}"),
-        }
-        std::thread::sleep(Duration::from_secs(3600));
-    });
 }
 
 #[tauri::command]
@@ -194,7 +134,7 @@ pub fn get_app_info(app: AppHandle) -> Result<AppInfo, String> {
 mod tests {
     use super::*;
     #[test]
-    fn backup_restores_data_and_rotates_only_daily_files() {
+    fn backup_restores_data_and_rejects_invalid_files() {
         let dir = tempfile::tempdir().unwrap();
         let mut db = Connection::open_in_memory().unwrap();
         crate::migrations::migrate(&mut db).unwrap();
@@ -216,17 +156,6 @@ mod tests {
             )
             .unwrap(),
             "Максим"
-        );
-        for day in 1..=9 {
-            daily(&db, dir.path(), day).unwrap();
-        }
-        assert_eq!(
-            recent(dir.path())
-                .unwrap()
-                .into_iter()
-                .map(|x| x.0)
-                .collect::<Vec<_>>(),
-            [9, 8, 7, 6, 5, 4, 3]
         );
         assert!(file.exists());
         let bad = dir.path().join("bad.sqlite3");

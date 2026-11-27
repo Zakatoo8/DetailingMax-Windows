@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use tauri::Manager;
+
 mod appointments;
+mod auto_backups;
 mod backup;
 #[cfg(debug_assertions)]
 mod demo;
@@ -26,10 +29,19 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(settings::Settings::default())
+        .manage(auto_backups::AutoBackups::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            backup::schedule(app.handle().clone());
+            auto_backups::schedule(app.handle().clone());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    auto_backups::close(window.app_handle().clone());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             settings::get_welcome_name,
@@ -63,6 +75,9 @@ fn main() {
             appointments::update_client,
             appointments::delete_client,
             backup::create_backup,
+            auto_backups::backup_status,
+            auto_backups::configure_backups,
+            auto_backups::backup_now,
             backup::validate_backup,
             backup::restore_backup,
             backup::get_app_info,

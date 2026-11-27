@@ -4,6 +4,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Badge, Button, OrderPlate, Segmented } from '../../components/ui'
 import { orders, type OrderSummary } from '../../db/orders'
 import { getSetting, setSetting } from '../../db/settings'
+import { useBackupStatus } from '../settings/use-backup-status'
 import { ru } from '../../i18n/ru'
 import { formatMoney } from '../../lib/money'
 import { formatGeneration } from '../../lib/catalog'
@@ -32,6 +33,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
   const [highlight, setHighlight] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
+  const backup = useBackupStatus()
   useEffect(() => {
     let alive = true
     orders.summaries().then(list => { if (alive) { setEntries(list); setError('') } },
@@ -83,6 +85,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
       <Segmented options={[ru.cards, ru.list]} value={view === 'cards' ? ru.cards : ru.list} onChange={changeView} label={copy.view} /></div>
     <input className="cars-search" aria-label={copy.search} placeholder={copy.search} value={query}
       onChange={event => { setQuery(event.target.value); scroller.current?.scrollTo(0, 0) }} />
+    {backup?.available === false && <p className="order-warning" role="status">{ru.backupPreferences.fallback}</p>}
     {settingsError && <p className="order-error" role="alert">{copy.preferencesError}</p>}
     <div className="cars-scroll" ref={scroller}>
       {error ? <div className="empty-state" role="alert">{error} <Button ghost onClick={() => refresh(n => n + 1)}>{ru.retry}</Button></div>

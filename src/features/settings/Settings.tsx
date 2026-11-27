@@ -1,11 +1,11 @@
 import { useEffect,useState,type FormEvent } from 'react'
-import { open,save } from '@tauri-apps/plugin-dialog'
-import { Button,Field,Modal,Segmented,Toast,Toggle, type Tab } from '../../components/ui'
+import { Button,Field,Segmented,Toast,Toggle, type Tab } from '../../components/ui'
 import { getSetting,setSetting } from '../../db/settings'
 import { preferences } from '../../db/preferences'
 import { cleanUserName } from '../../lib/user-name'
 import { ServiceSettings } from '../inventory/Inventory'
 import { ru } from '../../i18n/ru'
+import { BackupSettings } from './BackupSettings'
 import './settings.css'
 
 export type ThemePreference='system'|'light'|'dark'
@@ -14,7 +14,6 @@ export type SettingsProps={theme:ThemePreference;onTheme:(theme:ThemePreference)
 const sections:Record<Section,string>={appearance:'Внешний вид',services:'Услуги и цены',backup:'Резервная копия',about:'О приложении'}
 const themes=['Системная','Светлая','Тёмная'] as const
 const themeValues:ThemePreference[]=['system','light','dark']
-const filter=[{name:'База DetailingMax',extensions:['sqlite3','sqlite','db']}]
 const tabs:Record<Tab,string>={cars:'Автомобили',calendar:'Календарь',goods:'Товары',clients:'Клиенты',settings:'Настройки'}
 
 export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled}:SettingsProps&{target?:Section;onTargetHandled:()=>void}){
@@ -25,8 +24,6 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
   const [info,setInfo]=useState<{version:string;path:string}>()
   const [error,setError]=useState('')
   const [toast,setToast]=useState('')
-  const [restore,setRestore]=useState<string>()
-  const [busy,setBusy]=useState(false)
   useEffect(()=>{
     let alive=true
     Promise.all([getSetting('user_name'),getSetting('stock_threshold'),getSetting('startup_tab'),preferences.info()])
@@ -44,16 +41,6 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
     event.preventDefault();setError('')
     if(!/[А-Яа-яЁё]/.test(name)){setError('Введите имя кириллицей.');return}
     try{await saveValue('user_name',name.trim())}catch(e){errorText(e)}
-  }
-  async function backup(){
-    if(busy)return;setError('');setBusy(true)
-    try{const path=await save({defaultPath:'DetailingMax.sqlite3',filters:filter});if(path){await preferences.backup(path);setToast('Резервная копия сохранена')}}
-    catch(e){errorText(e)}finally{setBusy(false)}
-  }
-  async function selectRestore(){
-    if(busy)return;setError('');setBusy(true)
-    try{const path=await open({multiple:false,filters:filter});if(typeof path==='string'){await preferences.checkBackup(path);setRestore(path)}}
-    catch(e){errorText(e)}finally{setBusy(false)}
   }
   return <div className="settings-page"><h1>Настройки</h1>
     <div className="settings-columns"><nav aria-label="Разделы настроек">{Object.entries(sections).map(([key,label])=>
@@ -75,21 +62,10 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
             <Button ghost type="submit">Сохранить порог</Button></form>
         </>}
         {section==='services'&&<ServiceSettings/>}
-        {section==='backup'&&<>
-          <div className="settings-tile"><div><strong>Создать копию</strong><small>Сохранить все локальные данные в файл SQLite.</small></div>
-            <Button disabled={busy} onClick={()=>void backup()}>Создать копию</Button></div>
-          <div className="settings-tile"><div><strong>Восстановить из копии</strong><small>Текущая база будет сохранена в Backups перед заменой.</small></div>
-            <Button ghost disabled={busy} onClick={()=>void selectRestore()}>Восстановить</Button></div>
-          <div className="settings-tile"><div><strong>Автоматические копии</strong><small>Одна в сутки, хранятся последние семь.</small></div></div>
-        </>}
+        {section==='backup'&&<BackupSettings/>}
         {section==='about'&&<div className="settings-tile"><div><strong>DetailingMax {info?.version}</strong><small>{info?.path}</small></div></div>}
       </div>
     </div>
     {toast&&<Toast>{toast}</Toast>}
-    {restore&&<Modal open title="Восстановить резервную копию?" className="inventory-modal" onChange={open=>{if(!open&&!busy)setRestore(undefined)}}>
-      <p>Текущая база будет сохранена отдельно. Приложение перезапустится с выбранной копией.</p>
-      <div className="inventory-controls"><Button ghost disabled={busy} onClick={()=>setRestore(undefined)}>Отмена</Button><Button disabled={busy} onClick={()=>{
-        setBusy(true);void preferences.restore(restore).then(()=>setRestore(undefined),e=>{setRestore(undefined);errorText(e)}).finally(()=>setBusy(false))
-      }}>Восстановить</Button></div></Modal>}
   </div>
 }

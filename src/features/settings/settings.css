@@ -17,3 +17,6 @@
 .command-panel [cmdk-item]{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;font-size:14px;cursor:pointer}
 .command-panel [cmdk-item][data-selected=true]{background:var(--s2)}
 .command-panel [cmdk-item] small,.command-panel [cmdk-empty]{color:var(--muted-ink)}
+
+.backup-location > div {min-width:0;overflow-wrap:anywhere}
+.backup-location > button {flex-shrink:0}
