@@ -1,0 +1,66 @@
+export interface Client {
+  id: number
+  name: string
+  phone: string
+  notes: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Vehicle {
+  id: number
+  clientId: number
+  generationId: string
+  plate: string
+}
+
+export interface Order {
+  id: number
+  clientId: number
+  vehicleId: number
+  status: 'in_progress' | 'ready' | 'archived'
+  receivedAt: string
+  statusChangedAt: string
+  note: string
+}
+
+export interface Service {
+  id: number
+  name: string
+  category: string
+  defaultPrice: number
+  description: string
+  durationMinutes: number | null
+  archived: boolean
+}
+
+export interface Product {
+  id: number
+  name: string
+  category: string
+  stock: number
+  purchasePrice: number | null
+  salePrice: number
+  lowStockThreshold: number
+  note: string
+  archived: boolean
+}
+
+export interface SpecialOrderProduct {
+  id: number
+  sku: string | null
+  name: string
+  category: string
+  price: number
+  availability: string
+}
+
+export interface CatalogEntry {
+  id: string
+  parentId: string | null
+  kind: 'brand' | 'model' | 'generation'
+  name: string
+  aliases: string[]
+  yearFrom: number | null
+  yearTo: number | null
+}

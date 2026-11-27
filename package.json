@@ -7,7 +7,8 @@
     "test": "vitest run",
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "seed:demo": "cargo run --manifest-path src-tauri/Cargo.toml -- --seed-demo"
   },
   "keywords": [],
   "author": "",
