@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { getSetting, setSetting } from '../../db/settings'
+import { getWelcomeName, setSetting } from '../../db/settings'
 import { ru } from '../../i18n/ru'
 import { Button } from '../../components/ui'
 
@@ -14,7 +14,7 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let alive = true
-    getSetting('user_name').then(
+    getWelcomeName().then(
       value => { if (alive) setName(value) },
       () => { if (alive) setError(ru.databaseError) },
     )
@@ -53,26 +53,23 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
     <motion.div className="welcome-logo" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
       transition={{ delay: reduced ? 0 : .4, duration: reduced ? .15 : 1.2 }}>DETAILINGMAX</motion.div>
     {message && <div className="greeting" aria-label={message}>
-      {reduced ? message : Array.from(message).map((char, index) => <motion.span key={index} aria-hidden
-        initial={{ opacity: 0, filter: 'blur(12px)', y: 10 }}
-        animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
-        transition={{ duration: .7, delay: index * .045, ease: [.2, .8, .2, 1] }}>
+      {reduced ? message : Array.from(message).map((char, index) => <span key={index} aria-hidden style={{ '--letter-delay': `${index * 45}ms` } as CSSProperties}>
         {char === ' ' ? '\u00a0' : char}
-      </motion.span>)}
+      </span>)}
     </div>}
-    {name === null && readyForPrompt && <motion.form className="name-form" onSubmit={save}
+    {name === null && readyForPrompt && <motion.form className="name-form" autoComplete="off" onSubmit={save}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? .15 : .8 }}>
       <label htmlFor="user-name">{ru.askName}</label>
-      <input id="user-name" autoFocus maxLength={40} value={input} onChange={event => setInput(event.target.value)} disabled={saving} />
+      <input id="user-name" autoFocus autoComplete="off" spellCheck={false} maxLength={40} value={input} onChange={event => setInput(event.target.value)} disabled={saving} />
       {error && <p role="alert">{error}</p>}
     </motion.form>}
     {name === undefined && error && <div className="name-form">
       <p role="alert">{error}</p>
       <Button onClick={() => { setError(''); setAttempt(attempt + 1) }}>{ru.retry}</Button>
     </div>}
-    <div className="load-track" aria-hidden="true">
-      <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: name === undefined ? .9 : 1 }}
+    {name === undefined && !error && <div className="load-track" aria-hidden="true">
+      <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: .9 }}
         transition={{ duration: reduced ? 0 : 3.6, ease: 'easeOut' }} />
-    </div>
+    </div>}
   </motion.section>
 }

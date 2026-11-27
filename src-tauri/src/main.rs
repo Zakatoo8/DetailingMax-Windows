@@ -6,6 +6,7 @@ fn main() {
     tauri::Builder::default()
         .manage(settings::Settings::default())
         .invoke_handler(tauri::generate_handler![
+            settings::get_welcome_name,
             settings::get_setting,
             settings::set_setting
         ])

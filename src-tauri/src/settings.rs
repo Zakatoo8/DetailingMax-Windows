@@ -57,6 +57,12 @@ pub async fn get_setting(app: AppHandle, key: String) -> Result<Option<String>, 
 }
 
 #[tauri::command]
+pub async fn get_welcome_name(app: AppHandle) -> Result<Option<String>, String> {
+    let name = get_setting(app, "user_name".into()).await?;
+    Ok(if cfg!(debug_assertions) { None } else { name })
+}
+
+#[tauri::command]
 pub async fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
     let value = value.trim().to_owned();
     if key == "user_name" && (value.is_empty() || value.chars().count() > 40) {
