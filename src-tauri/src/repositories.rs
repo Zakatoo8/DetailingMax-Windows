@@ -89,7 +89,7 @@ record!(SpecialOrderProduct,
     sku: Option<String>,
     name: String,
     category: String,
-    price: i64,
+    price: Option<i64>,
     availability: String,
     updated_at: String,
 );
@@ -188,7 +188,10 @@ pub async fn list_products(app: AppHandle) -> Result<Vec<Product>, String> {
 pub async fn list_special_order_products(
     app: AppHandle,
 ) -> Result<Vec<SpecialOrderProduct>, String> {
-    read_db(app, |db| query(db, "SELECT id, sku, name, category, price, availability, updated_at FROM special_order_products WHERE available = 1 ORDER BY id", [], SpecialOrderProduct::read)).await
+    read_db(app, |db| query(db, &format!(
+        "SELECT id, sku, name, coalesce(nullif(section,''),category) AS category, price, availability, updated_at
+         FROM special_order_products WHERE {} ORDER BY sort_order,id", crate::supplier_store::CURRENT_PRODUCTS
+    ), [], SpecialOrderProduct::read)).await
 }
 
 #[tauri::command]

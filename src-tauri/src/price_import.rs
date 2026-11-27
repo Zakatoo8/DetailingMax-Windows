@@ -1,4 +1,5 @@
 use crate::inventory::run;
+use crate::supplier_store::{active_items, compare, open_list, prune, replacement_date};
 use calamine::{open_workbook_auto_from_rs, Reader};
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,7 @@ pub struct Preview {
     profile: Profile,
     headers: Vec<String>,
     rows: Rows,
+    date: String,
 }
 #[derive(Serialize, Default)]
 pub struct Report {
@@ -153,6 +155,7 @@ pub async fn preview_price_list(
     bytes: Vec<u8>,
     sheet: Option<String>,
     header: Option<usize>,
+    modified_ms: Option<i64>,
 ) -> Result<Preview, String> {
     let saved = if sheet.is_none() && header.is_none() {
         run(app, |db| {
@@ -169,6 +172,9 @@ pub async fn preview_price_list(
         None
     };
     tauri::async_runtime::spawn_blocking(move || {
+        let date = crate::supplier_price::file_date(&filename, modified_ms.unwrap_or(0))
+            .ok_or("Не удалось определить дату прайса.")?
+            .to_string();
         let preferred = sheet
             .as_deref()
             .or_else(|| saved.as_ref().map(|p| p.sheet.as_str()));
@@ -198,6 +204,7 @@ pub async fn preview_price_list(
                 mapping,
             },
             headers,
+            date,
             rows: rows.into_iter().skip(header + 1).take(10).collect(),
         })
     })
@@ -209,6 +216,8 @@ fn apply(
     db: &Connection,
     profile: Profile,
     rows: Rows,
+    filename: &str,
+    draft: ManualReplacement,
 ) -> rusqlite::Result<Result<Report, String>> {
     let (Some(name_column), Some(price_column)) = (profile.mapping.name, profile.mapping.price)
     else {
@@ -223,81 +232,89 @@ fn apply(
     if name_column == price_column {
         return Ok(Err("Название и цена должны быть в разных столбцах.".into()));
     }
-    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
     let mut report = Report::default();
     let mut seen = HashSet::new();
+    let mut products = Vec::new();
     for (index, row) in rows.iter().enumerate().skip(profile.header + 1) {
-        if row.iter().all(|v| v.trim().is_empty()) {
+        if row.iter().all(|value| value.trim().is_empty()) {
             continue;
         }
         let cell = |column: Option<usize>| column.and_then(|i| row.get(i)).map_or("", |s| s.trim());
-        let name = cell(Some(name_column));
-        let normalized = key(name);
-        let Some(price) = parse_price(cell(Some(price_column))).filter(|_| !normalized.is_empty())
-        else {
+        let name = crate::supplier_price::clean(cell(Some(name_column)));
+        let raw_price = cell(Some(price_column));
+        let price = parse_price(raw_price);
+        if name.is_empty() || (!raw_price.is_empty() && price.is_none()) {
             report.skipped.push(format!(
                 "Строка {} · отсутствует название или неверная цена",
                 index + 1
             ));
             continue;
-        };
-        let sku = cell(profile.mapping.sku);
-        let existing: Option<i64> = if sku.is_empty() {
-            tx.query_row(
-                "SELECT id FROM special_order_products WHERE sku IS NULL AND name_key=?1",
-                [&normalized],
-                |r| r.get(0),
-            )
-            .optional()?
-        } else {
-            tx.query_row(
-                "SELECT id FROM special_order_products WHERE sku=?1",
-                [sku],
-                |r| r.get(0),
-            )
-            .optional()?
-        };
-        let category = cell(profile.mapping.category);
-        let availability = cell(profile.mapping.availability);
-        if let Some(id) = existing {
-            if !seen.insert(id) {
-                report
-                    .skipped
-                    .push(format!("Строка {} · повтор позиции", index + 1));
-                continue;
-            }
-            report.updated+=tx.execute("UPDATE special_order_products SET name=?1,name_key=?2,category=?3,price=?4,availability=?5,available=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?6 AND (name IS NOT ?1 OR name_key IS NOT ?2 OR category IS NOT ?3 OR price IS NOT ?4 OR availability IS NOT ?5 OR available=0)",params![name,normalized,category,price,availability,id])?;
-        } else {
-            tx.execute("INSERT INTO special_order_products(sku,name,name_key,category,price,availability) VALUES(NULLIF(?1,''),?2,?3,?4,?5,?6)",params![sku,name,normalized,category,price,availability])?;
-            seen.insert(tx.last_insert_rowid());
-            report.added += 1;
         }
+        let sku = cell(profile.mapping.sku);
+        let normalized = crate::supplier_price::key(&name);
+        if !seen.insert((
+            sku.is_empty(),
+            if sku.is_empty() {
+                normalized.clone()
+            } else {
+                sku.to_owned()
+            },
+        )) {
+            report
+                .skipped
+                .push(format!("Строка {} · повтор позиции", index + 1));
+            continue;
+        }
+        let availability = cell(profile.mapping.availability);
+        products.push((
+            index + 1,
+            name,
+            normalized,
+            sku,
+            cell(profile.mapping.category),
+            price,
+            availability,
+        ));
     }
-    if seen.is_empty() {
+    if products.is_empty() {
         return Ok(Err(
             "В файле нет подходящих позиций. Проверьте пример и столбцы.".into(),
         ));
     }
-    let ids: Vec<i64> = {
-        let mut stmt = tx.prepare("SELECT id FROM special_order_products WHERE available=1")?;
-        let values = stmt
-            .query_map([], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        values
+    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    let date = match replacement_date(&tx, &draft.date, draft.expected_current, draft.allow_older)?
+    {
+        Ok(date) => date,
+        Err(error) => return Ok(Err(error.into())),
     };
-    for id in ids {
-        if !seen.contains(&id) {
-            report.removed += tx.execute(
-                "UPDATE special_order_products SET available=0 WHERE id=?1",
-                [id],
-            )?;
-        }
+    let before = active_items(&tx)?;
+    let id = open_list(&tx, filename, date, products.len())?;
+    for (row, name, normalized, sku, category, price, availability) in products {
+        let stock = availability.parse::<i64>().ok().filter(|value| *value >= 0);
+        tx.execute(
+            "INSERT INTO special_order_products(price_list_id,sku,name,name_key,category,price,availability,stock,section,short_name,source_row,sort_order)
+             VALUES(?1,NULLIF(?2,''),?3,?4,?5,?6,?7,?8,?5,?3,?9,?9)",
+            params![id,sku,name,normalized,category,price,availability,stock,row as i64],
+        )?;
     }
+    let changes = compare(before, active_items(&tx)?);
+    report.added = changes.added.len();
+    report.removed = changes.removed.len();
+    report.updated = changes.updated;
     let json = serde_json::to_string(&profile)
-        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     tx.execute("INSERT INTO import_profiles(name,sheet,header_row,mapping) VALUES('supplier',?1,?2,?3) ON CONFLICT(name) DO UPDATE SET sheet=excluded.sheet,header_row=excluded.header_row,mapping=excluded.mapping",params![profile.sheet,profile.header as i64,json])?;
+    prune(&tx)?;
     tx.commit()?;
     Ok(Ok(report))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManualReplacement {
+    date: String,
+    expected_current: Option<i64>,
+    allow_older: bool,
 }
 
 #[tauri::command]
@@ -306,13 +323,19 @@ pub async fn import_price_list(
     filename: String,
     bytes: Vec<u8>,
     profile: Profile,
+    draft: ManualReplacement,
 ) -> Result<Report, String> {
     let preferred = profile.sheet.clone();
-    let (_, _, rows) =
-        tauri::async_runtime::spawn_blocking(move || read_file(bytes, &filename, Some(&preferred)))
-            .await
-            .map_err(|_| "Не удалось прочитать файл.".to_owned())??;
-    let result = run(app.clone(), move |db| apply(db, profile, rows)).await?;
+    let (filename, rows) = tauri::async_runtime::spawn_blocking(move || {
+        let rows = read_file(bytes, &filename, Some(&preferred))?.2;
+        Ok::<_, String>((filename, rows))
+    })
+    .await
+    .map_err(|_| "Не удалось прочитать файл.".to_owned())??;
+    let result = run(app.clone(), move |db| {
+        apply(db, profile, rows, &filename, draft)
+    })
+    .await?;
     if let Ok(report) = &result {
         crate::diagnostics::event(
             &app,
@@ -353,9 +376,21 @@ mod tests {
         };
         let mut db = Connection::open_in_memory().unwrap();
         crate::migrations::migrate(&mut db).unwrap();
-        let report = apply(&db, profile.clone(), rows.clone()).unwrap().unwrap();
+        let draft = || ManualReplacement {
+            date: "2026-08-13".into(),
+            expected_current: crate::supplier_store::status(&db)
+                .unwrap()
+                .current
+                .map(|p| p.id),
+            allow_older: false,
+        };
+        let report = apply(&db, profile.clone(), rows.clone(), "прайс.csv", draft())
+            .unwrap()
+            .unwrap();
         assert_eq!((report.added, report.skipped.len()), (2, 1));
-        let report = apply(&db, profile.clone(), rows.clone()).unwrap().unwrap();
+        let report = apply(&db, profile.clone(), rows.clone(), "прайс.csv", draft())
+            .unwrap()
+            .unwrap();
         assert_eq!((report.added, report.updated, report.removed), (0, 0, 0));
         let report = apply(
             &db,
@@ -364,6 +399,8 @@ mod tests {
                 rows[0].clone(),
                 vec!["Камера".into(), "A1".into(), "12300".into()],
             ],
+            "прайс.csv",
+            draft(),
         )
         .unwrap()
         .unwrap();

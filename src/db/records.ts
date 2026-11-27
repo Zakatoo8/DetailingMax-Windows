@@ -49,7 +49,7 @@ export interface SpecialOrderProduct {
   sku: string | null
   name: string
   category: string
-  price: number
+  price: number | null
   availability: string
   updatedAt: string
 }

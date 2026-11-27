@@ -10,7 +10,7 @@ export interface ImportProfile {
   header: number
   mapping: Record<'name' | 'sku' | 'price' | 'availability' | 'category', number | null>
 }
-interface Preview { sheets: string[]; profile: ImportProfile; headers: string[]; rows: string[][] }
+interface Preview { sheets: string[]; profile: ImportProfile; headers: string[]; rows: string[][]; date: string }
 export interface ImportReport { added: number; updated: number; removed: number; skipped: string[] }
 
 export const inventory = {
@@ -21,8 +21,8 @@ export const inventory = {
   archiveService: (id: number) => invoke<void>('archive_service', { id }),
   purchases: () => invoke<Purchase[]>('list_purchases'),
   purchaseStatus: (id: number, status: PurchaseStatus) => invoke<void>('set_purchase_status', { id, status }),
-  preview: (filename: string, bytes: number[], sheet?: string, header?: number) =>
-    invoke<Preview>('preview_price_list', { filename, bytes, sheet: sheet ?? null, header: header ?? null }),
-  import: (filename: string, bytes: number[], profile: ImportProfile) =>
-    invoke<ImportReport>('import_price_list', { filename, bytes, profile }),
+  preview: (filename: string, bytes: number[], modifiedMs: number, sheet?: string, header?: number) =>
+    invoke<Preview>('preview_price_list', { filename, bytes, modifiedMs, sheet: sheet ?? null, header: header ?? null }),
+  import: (filename: string, bytes: number[], profile: ImportProfile, draft: {date: string; expectedCurrent: number | null; allowOlder: boolean}) =>
+    invoke<ImportReport>('import_price_list', { filename, bytes, profile, draft }),
 }

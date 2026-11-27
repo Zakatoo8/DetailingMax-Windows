@@ -107,7 +107,7 @@ function ChecklistLine({ line, change, remove, showErrors, autoEdit, onAutoEdit 
       <input type="checkbox" aria-label={copy.completed(line.name)} checked={line.completed}
         onChange={event => change({ ...line, completed: event.target.checked })} />
       <div className="order-price">
-        {line.source !== 'custom' && !invalid && price !== line.defaultPrice && <s>{formatMoney(line.defaultPrice)}</s>}
+        {line.source !== 'custom' && !invalid && line.defaultPrice !== null && price !== line.defaultPrice && <s>{formatMoney(line.defaultPrice)}</s>}
         {active ? <><input ref={input} type="text" inputMode="decimal" aria-label={copy.price(line.name)} aria-invalid={showErrors && invalid}
           value={line.priceText} onBlur={finish} onFocus={()=>setEditing(true)}
           onKeyDown={event => { if (event.key === 'Enter') {

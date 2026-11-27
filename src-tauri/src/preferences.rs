@@ -136,7 +136,8 @@ pub async fn global_search(app: AppHandle, query: String) -> Result<Vec<Hit>, St
                   OR instr(dm_key(b.name||m.name),?2)>0 OR instr(dm_key(b.name||m.name),?3)>0 ORDER BY o.id DESC LIMIT 12"),
           ("stock","SELECT id,name,category FROM products WHERE archived=0 AND
               (instr(dm_key(name),?1)>0 OR instr(dm_key(name),?2)>0 OR instr(dm_key(name),?3)>0 OR instr(dm_key(name),?4)>0) LIMIT 12"),
-          ("special","SELECT id,name,coalesce(sku,category) FROM special_order_products WHERE available=1 AND
+          ("special","SELECT id,name,coalesce(sku,nullif(section,''),category) FROM special_order_products WHERE available=1
+              AND price_list_id=coalesce((SELECT id FROM price_lists WHERE is_current=1),0) AND
               (instr(dm_key(name),?1)>0 OR instr(dm_key(name),?2)>0 OR instr(dm_key(name),?3)>0 OR instr(dm_key(coalesce(sku,'')),?4)>0) LIMIT 12"),
           ("service","SELECT id,name,category FROM services WHERE archived=0 AND
               (instr(dm_key(name),?1)>0 OR instr(dm_key(name),?2)>0 OR instr(dm_key(name),?3)>0 OR instr(dm_key(name),?4)>0) LIMIT 12"),

@@ -87,7 +87,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
   function add(choice: Choice) {
     setItems(previous => previous.some(line => sameChoice(line, choice))
       ? previous.map(line => sameChoice(line, choice) ? { ...line, quantity: Math.min(Number.MAX_SAFE_INTEGER, line.quantity + 1) } : line)
-      : [...previous, { ...choice, priceText: choice.source === 'custom' ? '' : formatMoneyNumber(choice.defaultPrice), quantity: 1, completed: false }])
+      : [...previous, { ...choice, priceText: choice.source === 'custom' || choice.defaultPrice === null ? '' : formatMoneyNumber(choice.defaultPrice), quantity: 1, completed: false }])
   }
 
   function select(field: 'brandId' | 'modelId' | 'generationId', id: string) {

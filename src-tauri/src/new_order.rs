@@ -198,7 +198,8 @@ pub(crate) fn insert_line(
             None,
         ),
         Source::Special => (
-            "SELECT name, price FROM special_order_products WHERE id=?1 AND available=1",
+            "SELECT name, price FROM special_order_products WHERE id=?1 AND available=1
+             AND price_list_id=coalesce((SELECT id FROM price_lists WHERE is_current=1),0)",
             "product",
             None,
             None,
@@ -206,7 +207,7 @@ pub(crate) fn insert_line(
             Some("needed"),
         ),
     };
-    let (name, default_price): (String, i64) = tx
+    let (name, default_price): (String, Option<i64>) = tx
         .query_row(query, [line.id], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?
         .ok_or(SaveError::Invalid(
@@ -229,7 +230,7 @@ pub(crate) fn insert_line(
             product_id,
             special_id,
             name,
-            default_price,
+            default_price.unwrap_or(line.price),
             line.price,
             line.quantity,
             line.completed,

@@ -496,6 +496,8 @@ pub fn parse(filename: &str, bytes: Vec<u8>) -> Result<Parsed, String> {
 #[derive(Serialize)]
 pub struct Preview {
     date: String,
+    current: Option<crate::supplier_store::PriceList>,
+    difference: crate::supplier_store::Difference,
     #[serde(flatten)]
     parsed: Parsed,
 }
@@ -507,40 +509,65 @@ pub async fn preview_supplier_price(
     modified_ms: i64,
     bytes: Vec<u8>,
 ) -> Result<Preview, String> {
-    let mut preview = tauri::async_runtime::spawn_blocking(move || {
+    let preview = tauri::async_runtime::spawn_blocking(move || {
         let date = file_date(&filename, modified_ms)
             .ok_or("Не удалось определить дату прайса.")?
             .to_string();
-        Ok::<_, String>(Preview {
-            date,
-            parsed: parse(&filename, bytes)?,
-        })
+        Ok::<_, String>((date, parse(&filename, bytes)?))
     })
     .await
     .map_err(|_| "Не удалось прочитать прайс.")??;
-    let rules = crate::inventory::run(app, saved_rules).await?;
-    for heading in &mut preview.parsed.headings {
+    let (date, mut parsed) = preview;
+    let (rules, current, previous) = crate::inventory::run(app, |db| {
+        let tx = db.unchecked_transaction()?;
+        Ok((
+            saved_rules(&tx)?,
+            crate::supplier_store::status(&tx)?.current,
+            crate::supplier_store::active_items(&tx)?,
+        ))
+    })
+    .await?;
+    for heading in &mut parsed.headings {
         if let Some(&level) = rules.get(&heading.key) {
             heading.known = true;
             heading.level = level;
         }
     }
-    Ok(preview)
+    let difference = crate::supplier_store::compare(
+        previous,
+        parsed
+            .items
+            .iter()
+            .map(|item| crate::supplier_store::ComparedItem {
+                name: item.name.clone(),
+                sku: None,
+                cost: item.cost,
+                price: item.price,
+                stock: item.stock,
+            })
+            .collect(),
+    );
+    Ok(Preview {
+        date,
+        current,
+        difference,
+        parsed,
+    })
 }
 
-fn saved_rules(db: &rusqlite::Connection) -> rusqlite::Result<HashMap<String, u8>> {
+pub(crate) fn saved_rules(db: &rusqlite::Connection) -> rusqlite::Result<HashMap<String, u8>> {
     let mut stmt = db.prepare("SELECT heading_key,level FROM price_headings")?;
     let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     rows.collect()
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    pub(super) const AUGUST: &[u8] =
+    pub(crate) const AUGUST: &[u8] =
         include_bytes!("../../reference/excel-examples/prai_774_s_13_08_2026.xlsx");
-    pub(super) const SEPTEMBER: &[u8] =
+    pub(crate) const SEPTEMBER: &[u8] =
         include_bytes!("../../reference/excel-examples/prai_774_s_23_09_26.xlsx");
 
     #[test]

@@ -1,29 +1,34 @@
 import { useEffect, useState } from 'react'
 import { Button, Modal } from '../../components/ui'
-import { supplierPrice, type HeadingLevel, type SupplierPreview } from '../../db/supplier-price'
+import { formatPriceDate, supplierPrice, type HeadingLevel, type SupplierPreview } from '../../db/supplier-price'
 import { ru } from '../../i18n/ru'
 
 const copy = ru.supplierPrice
 const levels = [0, 1, 2, 3] as const
 
-export function SupplierImport({ file, onClose, onFallback }: {
+export function SupplierImport({ file, onClose, onFallback, onImported }: {
   file: File
   onClose: () => void
   onFallback: () => void
+  onImported: () => void
 }) {
   const [preview, setPreview] = useState<SupplierPreview>()
+  const [bytes, setBytes] = useState<number[]>([])
   const [date, setDate] = useState('')
   const [overrides, setOverrides] = useState<Record<string, HeadingLevel>>({})
   const [reviewed, setReviewed] = useState(false)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [allowOlder, setAllowOlder] = useState(false)
   useEffect(() => {
     let active = true
     async function load() {
       try {
         if (file.size > 32 * 1024 * 1024) throw new Error(copy.tooLarge)
-        const bytes = Array.from(new Uint8Array(await file.arrayBuffer()))
-        const result = await supplierPrice.preview(file.name, file.lastModified, bytes)
+        const content = Array.from(new Uint8Array(await file.arrayBuffer()))
+        const result = await supplierPrice.preview(file.name, file.lastModified, content)
         if (!active) return
+        setBytes(content)
         setPreview(result)
         setDate(result.date)
       } catch (failure) {
@@ -39,6 +44,22 @@ export function SupplierImport({ file, onClose, onFallback }: {
     level: overrides[heading.key] ?? heading.level,
   }))
   const showStructure = !reviewed && headings.some(heading => !heading.known)
+  const older = !!(date && preview?.current?.date && date < preview.current.date)
+  async function replace() {
+    if (!preview || !date || saving || (older && !allowOlder)) return
+    setSaving(true)
+    setError('')
+    try {
+      await supplierPrice.replace(file.name, bytes, {
+        date, expectedCurrent: preview.current?.id ?? null, allowOlder, levels: overrides,
+      })
+      onImported()
+    } catch (failure) {
+      setError(typeof failure === 'string' ? failure : copy.replaceError)
+    } finally {
+      setSaving(false)
+    }
+  }
   let hasSection = false
   let hasSubsection = false
   const tree = headings.flatMap(heading => {
@@ -53,15 +74,15 @@ export function SupplierImport({ file, onClose, onFallback }: {
     return [{ ...heading, depth }]
   })
 
-  return <Modal open title={showStructure ? copy.structure : copy.upload} className="supplier-dialog"
-    onChange={open => { if (!open) onClose() }}>
+  return <Modal open title={showStructure ? copy.structure : preview ? copy.review : copy.upload} className="supplier-dialog"
+    onChange={open => { if (!open && !saving) onClose() }}>
     <div className="supplier-import">
       <p className="order-muted">{file.name}</p>
       {!preview && !error && <p role="status">{copy.reading}</p>}
       {error && <p className="order-error" role="alert">{error}</p>}
       {preview && <>
-        <label className="supplier-date">{copy.date}<input type="date" required value={date}
-          onChange={event => setDate(event.target.value)} /></label>
+        <label className="supplier-date">{copy.date}<input type="date" required value={date} disabled={saving}
+          onChange={event => { setDate(event.target.value); setAllowOlder(false) }} /></label>
         {showStructure && <>
           <p className="order-muted">{copy.structureHint}</p>
           <div className="supplier-structure">
@@ -85,14 +106,33 @@ export function SupplierImport({ file, onClose, onFallback }: {
             </div>
           </div>
         </>}
-        {!showStructure && <p>{copy.parsed(preview.items.length, tree.filter(node => node.depth === 1).length)}</p>}
+        {!showStructure && <>
+          <p className="supplier-summary">{copy.summary(date ? formatPriceDate(date) : '—', preview.items.length, tree.filter(node => node.depth === 1).length)}</p>
+          {preview.current?.date && <p className="order-muted">{copy.current(formatPriceDate(preview.current.date))}</p>}
+          <div className="supplier-difference">
+            {([[copy.added, preview.difference.added], [copy.removed, preview.difference.removed]] as const).map(([label, rows]) =>
+              <details key={label}><summary>{label} · {rows.length}</summary>
+                <ul>{rows.map((name, index) => <li key={index}>{name}</li>)}</ul></details>)}
+            <p>{copy.pricesChanged} · {preview.difference.pricesChanged}</p>
+            <p>{copy.stockChanged} · {preview.difference.stockChanged}</p>
+          </div>
+          {preview.skipped.length + preview.warnings.length > 0 && <details className="supplier-issues">
+            <summary>{copy.issues(preview.skipped.length, preview.warnings.length)}</summary>
+            <ul>{[...preview.skipped, ...preview.warnings].map((issue, index) =>
+              <li key={index}>{copy.issue(issue.row, issue.reason)}</li>)}</ul>
+          </details>}
+          {older && preview.current?.date && <label className="supplier-older">
+            <input type="checkbox" disabled={saving} checked={allowOlder} onChange={event => setAllowOlder(event.target.checked)}/>
+            <span>{copy.older(formatPriceDate(date), formatPriceDate(preview.current.date))}</span>
+          </label>}
+        </>}
       </>}
       <div className="supplier-actions">
-        <button type="button" className="supplier-link" onClick={onFallback}>{copy.otherFormat}</button>
-        <Button ghost onClick={onClose}>{copy.cancel}</Button>
+        <button type="button" className="supplier-link" disabled={saving} onClick={onFallback}>{copy.otherFormat}</button>
+        <Button ghost disabled={saving} onClick={onClose}>{copy.cancel}</Button>
         {preview && (showStructure
           ? <Button disabled={!date} onClick={() => setReviewed(true)}>{copy.next}</Button>
-          : <Button onClick={onFallback}>{copy.next}</Button>)}
+          : <Button disabled={!date || saving || (older && !allowOlder)} onClick={() => void replace()}>{copy.replace}</Button>)}
       </div>
     </div>
   </Modal>

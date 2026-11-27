@@ -21,7 +21,7 @@ export type Choice = {
   source: Source
   id: number
   name: string
-  defaultPrice: number
+  defaultPrice: number | null
   stock?: number
 }
 export type Line = Choice & { quantity: number; priceText: string; completed: boolean }

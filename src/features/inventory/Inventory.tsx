@@ -12,6 +12,8 @@ import { catalogKeys } from '../../lib/catalog'
 import { StockEditor } from './StockEditor'
 import { PriceImport } from './PriceImport'
 import { SupplierImport } from './SupplierImport'
+import { supplierPrice, type SupplierStatus } from '../../db/supplier-price'
+import { ru } from '../../i18n/ru'
 import './inventory.css'
 
 export const purchaseNames: Record<PurchaseStatus,string> = {needed:'Нужно заказать',ordered:'Заказан',received:'Получен'}
@@ -40,6 +42,10 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
   const [deleting,setDeleting]=useState<Product>()
   const [file,setFile]=useState<File>()
   const [manualImport,setManualImport]=useState(false)
+  const [priceStatus,setPriceStatus]=useState<SupplierStatus>()
+  const [priceNotice,setPriceNotice]=useState('')
+  const [restoreOpen,setRestoreOpen]=useState(false)
+  const [restoring,setRestoring]=useState(false)
   const [report,setReport]=useState<ImportReport>()
   const [showReport,setShowReport]=useState(false)
   const [notice,setNotice]=useState(false)
@@ -75,6 +81,33 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
     catch(e){setError(typeof e==='string'?e:'Не удалось изменить данные.')}
   }
   function chooseFile(next?:File){if(next){setManualImport(false);setFile(next)}}
+  useEffect(() => {
+    if (stockTab) return
+    let alive = true
+    void supplierPrice.status().then(status => { if (alive) setPriceStatus(status) })
+      .catch(() => { if (alive) setError(ru.supplierPrice.readError) })
+    return () => { alive = false }
+  }, [stockTab, revision])
+  useEffect(() => {
+    if (!priceNotice) return
+    const timer = setTimeout(() => setPriceNotice(''), 2600)
+    return () => clearTimeout(timer)
+  }, [priceNotice])
+  async function restorePrice() {
+    if (!priceStatus?.current || restoring) return
+    setRestoring(true)
+    setError('')
+    try {
+      setPriceStatus(await supplierPrice.restore(priceStatus.current.id))
+      setPriceNotice(ru.supplierPrice.restored)
+      setRestoreOpen(false)
+      refresh(value => value + 1)
+    } catch (failure) {
+      setError(typeof failure === 'string' ? failure : ru.supplierPrice.restoreError)
+    } finally {
+      setRestoring(false)
+    }
+  }
   function render(item:Product|SpecialOrderProduct,index:number){
     const storage='stock'in item
     return <div className="inventory-row" data-animate={!virtual} key={item.id} style={{animationDelay:Math.min(index,5)*50+'ms'}}>
@@ -83,7 +116,7 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
       {storage?<div className="inventory-quantity"><button onClick={()=>void act(()=>inventory.adjust(item.id,-1))} aria-label={'Уменьшить остаток: '+item.name}>−</button>
         <span>{item.stock}</span><button onClick={()=>void act(()=>inventory.adjust(item.id,1))} aria-label={'Увеличить остаток: '+item.name}>+</button></div>
         :<span>{item.availability||'—'}</span>}
-      <span>{formatMoney(storage?item.salePrice:item.price)}</span>
+      <span>{storage?formatMoney(item.salePrice):item.price===null?ru.supplierPrice.onRequest:formatMoney(item.price)}</span>
       <div className="inventory-end">{storage?<><Badge index={item.stock<=item.lowStockThreshold?5:4}/><button onClick={()=>setDeleting(item)} aria-label={'Удалить: '+item.name}>×</button></>
         :<><Badge index={3}/>{Date.now()-new Date(item.updatedAt).getTime()<86_400_000&&<small>Обновлено</small>}</>}</div>
     </div>
@@ -92,7 +125,11 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
   return <div className="inventory-page">
     <div className="cars-header"><h1>Товары</h1>
       <Segmented options={['В наличии','Под заказ']} value={tab} label="Виды товаров" onChange={next=>{setTab(next);setCategory('');setQuery('');scroller.current?.scrollTo(0,0)}}/>
-      <Button onClick={()=>stockTab?setEditor(null):fileInput.current?.click()}>{stockTab?'Добавить товар':'Загрузить Excel'}</Button>
+      {!stockTab&&priceStatus?.canRestore&&<details className="supplier-menu">
+        <summary aria-label={ru.supplierPrice.actions}>···</summary>
+        <Button ghost onClick={()=>setRestoreOpen(true)}>{ru.supplierPrice.restore}</Button>
+      </details>}
+      <Button onClick={()=>stockTab?setEditor(null):fileInput.current?.click()}>{stockTab?'Добавить товар':ru.supplierPrice.upload}</Button>
     </div>
     <input type="file" accept=".xlsx,.xls,.csv" hidden ref={fileInput} onChange={event=>{chooseFile(event.target.files?.[0]);event.target.value=''}}/>
     {!stockTab&&<button className="inventory-drop" data-dragging={dragging} onClick={()=>fileInput.current?.click()}
@@ -124,7 +161,18 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
         <Button onClick={()=>{void act(()=>inventory.deleteStock(deleting.id));setDeleting(undefined)}}>Удалить</Button></div></Modal>}
     {file&&(manualImport
       ? <PriceImport file={file} onClose={()=>setFile(undefined)} onImported={result=>{setFile(undefined);setReport(result);setNotice(true);refresh(n=>n+1)}}/>
-      : <SupplierImport file={file} onClose={()=>setFile(undefined)} onFallback={()=>setManualImport(true)}/>)}
+      : <SupplierImport file={file} onClose={()=>setFile(undefined)} onFallback={()=>setManualImport(true)}
+        onImported={()=>{setFile(undefined);setPriceNotice(ru.supplierPrice.updated);refresh(value=>value+1)}}/>)}
+    {restoreOpen&&<Modal open title={ru.supplierPrice.restore} className="inventory-modal"
+      onChange={open=>{if(!open&&!restoring)setRestoreOpen(false)}}>
+      <p>{ru.supplierPrice.restoreHint}</p>
+      {error&&<p className="order-error" role="alert">{error}</p>}
+      <div className="supplier-actions">
+        <Button ghost disabled={restoring} onClick={()=>setRestoreOpen(false)}>{ru.supplierPrice.cancel}</Button>
+        <Button disabled={restoring} onClick={()=>void restorePrice()}>{ru.supplierPrice.restore}</Button>
+      </div>
+    </Modal>}
+    {priceNotice&&<Toast>{priceNotice}</Toast>}
     {notice&&<Toast>{summary}</Toast>}
     {showReport&&report&&<Modal open title="Отчёт импорта" onChange={setShowReport}>
       <p>{summary}</p><p>Пропущено строк: {report.skipped.length}</p><ul>{report.skipped.map((reason,index)=><li key={index}>{reason}</li>)}</ul></Modal>}
