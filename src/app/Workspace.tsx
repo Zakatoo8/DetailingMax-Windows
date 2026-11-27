@@ -25,6 +25,7 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
   const [welcoming, setWelcoming] = useState(true)
   const [searchOpen,setSearchOpen] = useState(false)
   const [searchTarget,setSearchTarget] = useState<SearchHit>()
+  const [settingsVisit,setSettingsVisit] = useState(0)
   const [section,setSection] = useState<Section>()
   const [searchError,setSearchError] = useState('')
   const [detail, setDetail] = useState<OrderSummary>()
@@ -59,14 +60,14 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
     {!welcoming && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
       transition={{ duration: reduced ? .15 : .9 }}>
       <main className="screen workspace">
-        <div hidden={active !== 'cars'} className="h-full"><Cars revision={revision} newId={newId} accept={() => changeOrder(true)} /></div>
+        <div hidden={active !== 'cars'} className="h-full"><Cars revision={revision} newId={newId} /></div>
         {active === 'goods' && <Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined} /></Suspense>}
-        {active === 'settings' && <Suspense fallback={null}><Settings {...settings} target={section} /></Suspense>}
+        {active === 'settings' && <Suspense fallback={null}><Settings key={settingsVisit} {...settings} target={section} onTargetHandled={() => setSection(undefined)} /></Suspense>}
         {active === 'calendar' && <Suspense fallback={null}><Calendar onOrder={setDetail} /></Suspense>}
         {active === 'clients' && <Suspense fallback={null}><Clients targetId={searchTarget?.kind==='client'?searchTarget.id:undefined} onTargetHandled={()=>setSearchTarget(undefined)} revision={revision} onOrder={setDetail}
           onNew={draft=>{setPrefill(draft);changeOrder(true)}} /></Suspense>}
       </main>
-      <Dock active={active} onChange={select} onAdd={() => changeOrder(true)} animated />
+      <Dock active={active} onChange={tab => { setSection(undefined); if (tab === 'settings') setSettingsVisit(value => value + 1); select(tab) }} onAdd={() => changeOrder(true)} animated />
       {orderOpen && <Suspense fallback={null}><NewOrder prefill={prefill} onServices={() => { setPrefill(undefined);changeOrder(false); setSection('services'); select('settings') }} onClose={() => {setPrefill(undefined);changeOrder(false)}} onCreated={id => {
         setPrefill(undefined)
         setNewId(id)

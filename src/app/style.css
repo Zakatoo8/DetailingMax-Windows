@@ -15,6 +15,9 @@ body { margin:0; font-family:Manrope,"Segoe UI",sans-serif; color:var(--t); back
 button { cursor:pointer; }
 :focus-visible { outline:2px solid var(--a); outline-offset:3px; }
 html[data-reduced-motion="true"] *,html[data-reduced-motion="true"] *::before,html[data-reduced-motion="true"] *::after { animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important; }
+.ui-toggle { display:inline-grid;align-items:center;width:52px;height:30px;flex:0 0 52px;padding:3px;border:1px solid var(--b);border-radius:20px;background:var(--s2); }
+.ui-toggle span { width:22px;height:22px;border-radius:50%;background:var(--m);transition:transform .5s var(--ease),background .5s; }
+.ui-toggle[aria-checked="true"] span { transform:translateX(22px);background:var(--a); }
 .titlebar { position:relative;z-index:7;pointer-events:auto;display:flex; align-items:center; height:36px; padding:0 16px; border-bottom:1px solid var(--b); color:var(--muted-ink); font-size:12px; font-weight:600; gap:8px; transition:border-color .7s; }
 .titlebar span { flex:1; align-self:stretch; display:flex; align-items:center; user-select:none; }
 .titlebar button { padding:4px 6px; border-radius:4px; background:var(--s2); }

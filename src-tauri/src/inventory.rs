@@ -34,8 +34,6 @@ pub struct ServiceDraft {
     name: String,
     category: String,
     default_price: i64,
-    description: String,
-    duration_minutes: Option<i64>,
 }
 
 fn valid_amount(amount: i64) -> bool {
@@ -101,19 +99,16 @@ pub async fn delete_stock_product(app: AppHandle, id: i64) -> Result<(), String>
 }
 #[tauri::command]
 pub async fn save_service(app: AppHandle, draft: ServiceDraft) -> Result<(), String> {
-    if draft.name.trim().is_empty()
-        || !valid_amount(draft.default_price)
-        || !draft.duration_minutes.is_none_or(|n| n > 0)
-    {
-        return Err("Проверьте название, цену и длительность услуги.".into());
+    if draft.name.trim().is_empty() || !valid_amount(draft.default_price) {
+        return Err("Проверьте название и цену услуги.".into());
     }
     run(app,move|db|{
         if let Some(id)=draft.id {
-            db.execute("UPDATE services SET name=?1,category=?2,default_price=?3,description=?4,duration_minutes=?5 WHERE id=?6 AND archived=0",
-                params![draft.name.trim(),draft.category.trim(),draft.default_price,draft.description,draft.duration_minutes,id])?;
+            db.execute("UPDATE services SET name=?1,category=?2,default_price=?3 WHERE id=?4 AND archived=0",
+                params![draft.name.trim(),draft.category.trim(),draft.default_price,id])?;
         }else{
-            db.execute("INSERT INTO services(name,category,default_price,description,duration_minutes) VALUES (?1,?2,?3,?4,?5)",
-                params![draft.name.trim(),draft.category.trim(),draft.default_price,draft.description,draft.duration_minutes])?;
+            db.execute("INSERT INTO services(name,category,default_price) VALUES (?1,?2,?3)",
+                params![draft.name.trim(),draft.category.trim(),draft.default_price])?;
         }
         Ok(())
     }).await

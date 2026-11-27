@@ -7,6 +7,7 @@
 .inventory-row {min-height:56px;margin-bottom:8px;display:grid;grid-template-columns:minmax(180px,2.2fr) repeat(3,minmax(85px,1fr));align-items:center;gap:10px;padding:9px 18px;background:var(--s);border:1px solid var(--b);border-radius:14px;font-size:14px;font-weight:600}
 .inventory-row[data-animate=true] {animation:inventory-row-in .5s var(--ease) both}
 @keyframes inventory-row-in {from {opacity:0;transform:translateY(10px)}}
+.inventory-row.service-row {grid-template-columns:minmax(180px,2.2fr) repeat(2,minmax(85px,1fr))}
 .inventory-row small {display:block;color:var(--muted-ink);font-size:11px;font-weight:500}
 .inventory-end,.inventory-quantity {display:flex;align-items:center;gap:8px}
 .inventory-quantity button,.inventory-end button {border:1px solid var(--b);border-radius:6px;padding:0 6px}

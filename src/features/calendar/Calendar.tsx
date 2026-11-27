@@ -5,7 +5,6 @@ import { appointments,type Appointment } from '../../db/appointments'
 import { clients } from '../../db/clients'
 import { vehicles } from '../../db/vehicles'
 import { orders,type OrderSummary } from '../../db/orders'
-import { getSetting } from '../../db/settings'
 import type { Client,Vehicle } from '../../db/records'
 import { AppointmentEditor } from './AppointmentEditor'
 import { addDays,dateBounds,localDate,localTime,weekStart,type Period } from './date'
@@ -19,7 +18,6 @@ const dayName=new Intl.DateTimeFormat('ru-RU',{month:'long',day:'numeric'})
 export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
   const [period,setPeriod]=useState<Period>('week')
   const [date,setDate]=useState(()=>new Date())
-  const [first,setFirst]=useState(1)
   const [direction,setDirection]=useState(0)
   const [events,setEvents]=useState<Appointment[]>([])
   const [directory,setDirectory]=useState<{clients:Client[];vehicles:Vehicle[];orders:OrderSummary[]}>()
@@ -27,9 +25,8 @@ export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
   const [revision,refresh]=useState(0)
   const [editor,setEditor]=useState<{day:Date;entry?:Appointment}>()
   const reduced=useReducedMotion()
-  const [start,end]=dateBounds(date,period,first)
+  const [start,end]=dateBounds(date,period)
   const startKey=start.getTime(),endKey=end.getTime()
-  useEffect(()=>{void getSetting('week_start').then(value=>{if(value==='0')setFirst(0)},()=>{})},[])
   useEffect(()=>{
     let live=true
     Promise.all([appointments.list(new Date(startKey),new Date(endKey)),clients.list(),vehicles.list(),orders.summaries()])
@@ -50,7 +47,7 @@ export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
       {event.name} · {event.brand} {event.model}<small>{localTime(new Date(event.startsAt))}{event.comment&&' · '+event.comment}</small></button>
   }
   const span=period==='day'?dayName.format(start):period==='week'?dayName.format(start)+' — '+dayName.format(addDays(end,-1)):monthName.format(start)
-  const days=period==='month'?Array.from({length:42},(_,i)=>addDays(weekStart(start,first),i)):Array.from({length:7},(_,i)=>addDays(start,i))
+  const days=period==='month'?Array.from({length:42},(_,i)=>addDays(weekStart(start),i)):Array.from({length:7},(_,i)=>addDays(start,i))
   return <div className="calendar-page">
     <div className="cars-header"><h1>Календарь</h1><Segmented options={labels} value={labels[periods.indexOf(period)]}
       label="Период календаря" onChange={value=>{setDirection(0);setPeriod(periods[labels.indexOf(value as typeof labels[number])])}}/>

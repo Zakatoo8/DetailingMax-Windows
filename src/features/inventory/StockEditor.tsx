@@ -24,17 +24,15 @@ export function StockEditor(props: Props) {
     const purchase = value('purchase') ? parseMoney(value('purchase')) : null
     const quantity = Number(value('quantity'))
     const low = Number(value('low'))
-    const duration = value('duration') ? Number(value('duration')) : null
     if (!name || price === null || price < 0 || (value('purchase') && (purchase === null || purchase < 0))
-      || (isStock && (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(low) || low < 0))
-      || (duration !== null && (!Number.isSafeInteger(duration) || duration < 1))) {
+      || (isStock && (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(low) || low < 0))) {
       setError('Проверьте название, цены и числовые поля.')
       return
     }
     setBusy(true)
     try {
       if(isStock) await inventory.saveStock({id:stock?.id,name,category,stock:quantity,purchasePrice:purchase,salePrice:price,lowStockThreshold:low,note:value('note')})
-      else await inventory.saveService({id:service?.id,name,category,defaultPrice:price,description:value('note'),durationMinutes:duration})
+      else await inventory.saveService({id:service?.id,name,category,defaultPrice:price})
       props.onSaved()
     } catch (error) { setError(typeof error === 'string' ? error : 'Не удалось сохранить.') }
     finally { setBusy(false) }
@@ -50,8 +48,8 @@ export function StockEditor(props: Props) {
         <Field label="Цена закупки, ₽" name="purchase" inputMode="decimal" onChange={event => groupPriceInput(event.currentTarget)} defaultValue={stock?.purchasePrice == null ? '' : formatMoneyNumber(stock.purchasePrice)} />
         <Field label="Остаток" name="quantity" type="number" required step="1" defaultValue={stock?.stock ?? 0} />
         <Field label="Порог «Мало»" name="low" type="number" required min="0" step="1" defaultValue={stock?.lowStockThreshold ?? props.defaultThreshold} />
-      </> : <Field label="Длительность, мин" name="duration" type="number" min="1" step="1" defaultValue={service?.durationMinutes ?? ''} />}
-      <label className="field"><span>{isStock ? 'Примечание' : 'Описание'}</span><textarea name="note" defaultValue={stock?.note ?? service?.description} /></label>
+        <label className="field"><span>Примечание</span><textarea name="note" defaultValue={stock?.note} /></label>
+      </> : null}
       {error && <p role="alert" className="order-error">{error}</p>}
       <Button type="submit" disabled={busy}>Сохранить</Button>
     </form>

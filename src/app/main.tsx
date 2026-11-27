@@ -59,7 +59,6 @@ function App() {
   return <MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
     <header className="titlebar">
       <span data-tauri-drag-region>DetailingMax</span>
-      <button onClick={toggle} aria-label={ru.theme}>{theme === 'dark' ? ru.dark : ru.light}</button>
       {windowApi && <>
         <button aria-label={ru.minimize} onClick={() => void windowApi.minimize()}><Minus size={14} /></button>
         <button aria-label={ru.maximize} onClick={() => void windowApi.toggleMaximize()}><Square size={12} /></button>

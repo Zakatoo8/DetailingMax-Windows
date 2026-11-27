@@ -138,9 +138,9 @@ export function ServiceSettings(){
     <div className="cars-header"><h2>Услуги и цены</h2><Button onClick={()=>setEditor(null)}>Добавить услугу</Button></div>
     {error&&<p role="alert" className="order-error">{error}</p>}
     <div className="inventory-scroll">{!entries.length&&<div className="empty-state">Список услуг пока пуст.</div>}
-      {entries.map(item=><div className="inventory-row" key={item.id}>
+      {entries.map(item=><div className="inventory-row service-row" key={item.id}>
         <div><strong><button onClick={()=>setEditor(item)}>{item.name}</button></strong><small>{item.category}</small></div>
-        <span>{item.durationMinutes ? item.durationMinutes+' мин' : '—'}</span><span>{formatMoney(item.defaultPrice)}</span>
+        <span>{formatMoney(item.defaultPrice)}</span>
         <button onClick={()=>setArchiving(item)}>В архив</button>
       </div>)}</div>
     {editor!==undefined&&<StockEditor kind="service" item={editor??undefined} onClose={()=>setEditor(undefined)}

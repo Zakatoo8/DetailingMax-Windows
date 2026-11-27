@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import * as Toggle from '@radix-ui/react-toggle-group'
+import * as ToggleGroup from '@radix-ui/react-toggle-group'
 import { motion, useReducedMotion } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
 import { forwardRef, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
@@ -9,15 +9,21 @@ import { ru } from '../../i18n/ru'
 export function Button({ ghost, className = '', ...props }: ComponentProps<'button'> & { ghost?: boolean }) {
   return <button type="button" {...props} className={`btn ${ghost ? 'ghost' : ''} ${className}`} />
 }
+export function Toggle({ label, checked, onChange }: {
+  label: string; checked: boolean; onChange: (checked: boolean) => void
+}) {
+  return <button className="ui-toggle" type="button" role="switch" aria-label={label}
+    aria-checked={checked} onClick={() => onChange(!checked)}><span /></button>
+}
 export function Badge({ index }: { index: number }) {
   return <span className="badge" data-status={index}>{ru.statuses[index]}</span>
 }
 export function Segmented({ options, value, onChange, label }: {
   options: readonly string[], value: string, onChange: (v: string) => void, label: string
 }) {
-  return <Toggle.Root className="seg" type="single" value={value} aria-label={label} onValueChange={v => { if (v) onChange(v) }}>
-    {options.map(option => <Toggle.Item value={option} key={option}>{option}</Toggle.Item>)}
-  </Toggle.Root>
+  return <ToggleGroup.Root className="seg" type="single" value={value} aria-label={label} onValueChange={v => { if (v) onChange(v) }}>
+    {options.map(option => <ToggleGroup.Item value={option} key={option}>{option}</ToggleGroup.Item>)}
+  </ToggleGroup.Root>
 }
 export function Card({ children }: { children: ReactNode }) {
   return <div className="card">{children}</div>

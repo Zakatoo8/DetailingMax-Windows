@@ -69,8 +69,6 @@ record!(Service,
     name: String,
     category: String,
     default_price: i64,
-    description: String,
-    duration_minutes: Option<i64>,
     archived: bool,
 );
 
@@ -178,7 +176,7 @@ pub async fn list_orders(app: AppHandle) -> Result<Vec<Order>, String> {
 
 #[tauri::command]
 pub async fn list_services(app: AppHandle) -> Result<Vec<Service>, String> {
-    read_db(app, |db| query(db, "SELECT id, name, category, default_price, description, duration_minutes, archived FROM services WHERE archived = 0 ORDER BY id", [], Service::read)).await
+    read_db(app, |db| query(db, "SELECT id, name, category, default_price, archived FROM services WHERE archived = 0 ORDER BY id", [], Service::read)).await
 }
 
 #[tauri::command]

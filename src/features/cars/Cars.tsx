@@ -19,7 +19,7 @@ const badge = { in_progress: 0, ready: 1, archived: 2 } as const
 export function generationText(order: OrderSummary) {
   return order.yearFrom === null ? order.generation : formatGeneration({ name: order.generation, yearFrom: order.yearFrom, yearTo: order.yearTo })
 }
-export function Cars({ revision, newId, accept }: { revision: number; newId: number | null; accept: () => void }) {
+export function Cars({ revision, newId }: { revision: number; newId: number | null }) {
   const [entries, setEntries] = useState<OrderSummary[]>()
   const [error, setError] = useState('')
   const [settingsError, setSettingsError] = useState(false)
@@ -80,16 +80,14 @@ export function Cars({ revision, newId, accept }: { revision: number; newId: num
   return <div className="cars-page">
     <div className="cars-header"><h1>{ru.headings.cars}</h1>
       <Segmented options={statusLabels} value={statusLabels[keys.indexOf(status)]} onChange={changeStatus} label={copy.status} />
-      <Segmented options={[ru.cards, ru.list]} value={view === 'cards' ? ru.cards : ru.list} onChange={changeView} label={copy.view} />
-      <Button onClick={accept}>{ru.newOrder.accept}</Button></div>
+      <Segmented options={[ru.cards, ru.list]} value={view === 'cards' ? ru.cards : ru.list} onChange={changeView} label={copy.view} /></div>
     <input className="cars-search" aria-label={copy.search} placeholder={copy.search} value={query}
       onChange={event => { setQuery(event.target.value); scroller.current?.scrollTo(0, 0) }} />
     {settingsError && <p className="order-error" role="alert">{copy.preferencesError}</p>}
     <div className="cars-scroll" ref={scroller}>
       {error ? <div className="empty-state" role="alert">{error} <Button ghost onClick={() => refresh(n => n + 1)}>{ru.retry}</Button></div>
         : !entries || !preferencesReady ? <div className="cars-grid" aria-busy="true">{Array.from({length:4}, (_,i) => <div key={i} className="car-skeleton" />)}</div>
-        : !visible.length ? <div className="empty-state">{query.trim() ? ru.newOrder.noResults : entries.length ? copy.noStatus : ru.empty.cars}
-          {!entries.length && !query.trim() && <Button ghost onClick={accept}>{ru.newOrder.accept}</Button>}</div>
+        : !visible.length ? <div className="empty-state">{query.trim() ? ru.newOrder.noResults : entries.length ? copy.noStatus : ru.carsScreen.firstOrder}</div>
         : virtual ? <div className="cars-grid list virtual" style={{ height: rows.getTotalSize() }}>
           {rows.getVirtualItems().map(row => {
             const order = visible[row.index]

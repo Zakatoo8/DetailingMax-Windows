@@ -29,8 +29,6 @@ export interface Service {
   name: string
   category: string
   defaultPrice: number
-  description: string
-  durationMinutes: number | null
   archived: boolean
 }
 
