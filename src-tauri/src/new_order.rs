@@ -67,7 +67,7 @@ impl SaveError {
     }
 }
 
-fn valid_plate(plate: &str) -> bool {
+pub(crate) fn valid_plate(plate: &str) -> bool {
     let chars: Vec<_> = plate.chars().collect();
     let letters = "АВЕКМНОРСТУХ";
     matches!(chars.len(), 8 | 9)

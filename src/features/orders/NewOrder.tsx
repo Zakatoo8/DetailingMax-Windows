@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Field, Modal } from '../../components/ui'
 import { clients } from '../../db/clients'
 import { orders } from '../../db/orders'
+import type { ClientPrefill } from '../clients/Clients'
 import type { Client } from '../../db/records'
 import { ru } from '../../i18n/ru'
 import { parseMoney } from '../../lib/money'
@@ -18,12 +19,12 @@ import { useCatalogOptions, useOrderChoices } from './use-order-catalog'
 const copy = ru.newOrder
 const initial: OrderFields = { name: '', phone: '', brandId: '', modelId: '', generationId: '', plate: '' }
 
-export default function NewOrder({ onClose, onCreated, onServices }: { onClose: () => void; onCreated: (id: number) => void; onServices: () => void }) {
+export default function NewOrder({ onClose, onCreated, onServices, prefill }: { onClose: () => void; onCreated: (id: number) => void; onServices: () => void;prefill?:ClientPrefill }) {
   const { register, control, setValue, resetField, handleSubmit, formState } = useForm<OrderFields>({
-    resolver: zodResolver(orderFields), defaultValues: initial, mode: 'onTouched',
+    resolver: zodResolver(orderFields), defaultValues: prefill ? {...initial,name:prefill.client.name,phone:formatPhone(prefill.client.phone)} : initial, mode: 'onTouched',
   })
   const { errors, touchedFields, isSubmitting, isDirty } = formState
-  const draft = useWatch({ control, defaultValue: initial })
+  const draft = useWatch({ control })
   const brandId = draft.brandId || undefined
   const modelId = draft.modelId || undefined
   const brands = useCatalogOptions(null)
@@ -123,6 +124,17 @@ export default function NewOrder({ onClose, onCreated, onServices }: { onClose: 
 
             <h3 className="order-vehicle-heading">{copy.vehicle}</h3>
             {(brands?.error || models?.error || generations?.error) && <p className="order-error" role="alert">{copy.vehicleError}</p>}
+            {!!prefill?.vehicles.length&&<label className="field"><span>Автомобиль клиента</span>
+              <select defaultValue="" onChange={event=>{
+                const selected=prefill.vehicles.find(vehicle=>vehicle.id===Number(event.target.value))
+                if(!selected)return
+                const [brand,model]=selected.generationId.split('/')
+                setValue('brandId',brand,{shouldDirty:true})
+                setValue('modelId',brand+'/'+model,{shouldDirty:true})
+                setValue('generationId',selected.generationId,{shouldDirty:true,shouldValidate:true})
+                setValue('plate',formatPlate(selected.plate),{shouldDirty:true,shouldValidate:true})
+              }}><option value="">Выберите госномер</option>{prefill.vehicles.map(vehicle=><option key={vehicle.id} value={vehicle.id}>{formatPlate(vehicle.plate)}</option>)}</select>
+            </label>}
             <div className="order-car-fields">
               {([
                 ['brandId', copy.brand, brands, false],

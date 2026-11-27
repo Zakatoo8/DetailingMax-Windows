@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod appointments;
 #[cfg(debug_assertions)]
 mod demo;
 mod inventory;
@@ -48,6 +49,11 @@ fn main() {
             inventory::set_purchase_status,
             price_import::preview_price_list,
             price_import::import_price_list,
+            appointments::list_appointments,
+            appointments::save_appointment,
+            appointments::delete_appointment,
+            appointments::update_client,
+            appointments::delete_client,
             settings::set_setting
         ])
         .run(context)
