@@ -439,12 +439,14 @@ mod tests {
         let after = active_items(&db).unwrap();
         assert_eq!(after.len(), 382);
         let changes = compare(before.clone(), after);
-        println!(
-            "Real price lists: {} added, {} removed, {} price changes, {} stock changes",
-            changes.added.len(),
-            changes.removed.len(),
-            changes.prices_changed,
-            changes.stock_changed
+        assert_eq!(
+            (
+                changes.added.len(),
+                changes.removed.len(),
+                changes.prices_changed,
+                changes.stock_changed
+            ),
+            (28, 24, 5, 165)
         );
         let snapshot: (i64, String, i64, i64) = db
             .query_row(
@@ -457,6 +459,44 @@ mod tests {
         assert_eq!(snapshot.0, august);
         assert_eq!(snapshot.1, "Усилитель AMP PRO 1.500");
         assert_eq!(snapshot.2, snapshot.3 + 100);
+        let archived_id = db
+            .query_row(
+                "SELECT special_order_product_id FROM order_items",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let missing_price_id = db.query_row(
+            "SELECT id FROM special_order_products WHERE price_list_id=?1 AND name='fsd 2ga' AND price IS NULL",
+            [september], |row| row.get(0),
+        ).unwrap();
+        {
+            use crate::new_order::{insert_line, Line, SaveError, Source};
+            let tx = db.unchecked_transaction().unwrap();
+            let line = |id| Line {
+                source: Source::Special,
+                id,
+                name: None,
+                quantity: 1,
+                price: 12000,
+                completed: false,
+            };
+            assert!(matches!(
+                insert_line(&tx, 1, line(archived_id)),
+                Err(SaveError::Invalid(_))
+            ));
+            insert_line(&tx, 1, line(missing_price_id)).unwrap();
+            tx.commit().unwrap();
+        }
+        assert_eq!(
+            db.query_row(
+                "SELECT default_price FROM order_items WHERE special_order_product_id=?1",
+                [missing_price_id],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            12000
+        );
         assert!(replacement(
             &db,
             "older.xlsx",
@@ -475,5 +515,54 @@ mod tests {
             august
         );
         assert_eq!(active_items(&db).unwrap(), before);
+    }
+
+    #[test]
+    fn keeps_three_recent_lists_and_old_orders() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        let mut current = None;
+        let mut protected = 0;
+        for day in 1..=5 {
+            let content = format!("Наименование;ОПТ;РОЗНИЦА\nТовар {day};500;800");
+            let parsed = supplier_price::parse("price.csv", content.into_bytes()).unwrap();
+            let price = replacement(
+                &db,
+                "price.csv",
+                parsed,
+                draft(&format!("2026-09-{day:02}"), current),
+            )
+            .unwrap()
+            .unwrap()
+            .current
+            .unwrap();
+            current = Some(price.id);
+            if day == 1 {
+                protected = price.id;
+                db.execute_batch(
+                    "INSERT INTO clients(name,phone) VALUES('Тест','+79000000000');
+                     INSERT INTO vehicles(client_id,generation_id,plate) VALUES(1,'lada/2114/I-2001','А111АА77');
+                     INSERT INTO orders(client_id,vehicle_id) VALUES(1,1);
+                     INSERT INTO order_items(order_id,kind,special_order_product_id,name,default_price,price,quantity,purchase_status)
+                     SELECT 1,'product',id,name,price,price,1,'needed' FROM special_order_products;",
+                ).unwrap();
+            }
+        }
+        let current = current.unwrap();
+        let mut query = db
+            .prepare("SELECT id FROM price_lists WHERE id>0 ORDER BY id")
+            .unwrap();
+        let ids = query
+            .query_map([], |row| row.get::<_, i64>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(ids, vec![protected, current - 2, current - 1, current]);
+        assert!(!db
+            .prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .exists([])
+            .unwrap());
     }
 }

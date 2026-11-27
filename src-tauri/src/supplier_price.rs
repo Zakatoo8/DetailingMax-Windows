@@ -547,6 +547,9 @@ pub(crate) mod tests {
 
     #[test]
     fn reads_both_supplier_files() {
+        let styles = xlsx_styles(SEPTEMBER, 0).unwrap();
+        assert_eq!(styles[&84].fill, 3);
+        assert_eq!(styles[&84].size, 26.0);
         for (name, bytes) in [
             ("prai_774_s_13_08_2026.xlsx", AUGUST),
             ("prai_774_s_23_09_26.xlsx", SEPTEMBER),
@@ -580,6 +583,11 @@ pub(crate) mod tests {
             assert_eq!(entry.price, None);
         }
         assert!(price.skipped.iter().any(|item| item.row == 443));
+        assert!(price
+            .items
+            .iter()
+            .any(|item| item.name == "проводка на отрез" && item.price.is_none()));
+        assert!(price.items.iter().all(|item| !item.name.contains('\u{a0}')));
         assert!(price
             .items
             .iter()

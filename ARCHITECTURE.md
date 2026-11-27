@@ -35,7 +35,9 @@
 | `order_items` | ID, заказ, тип (услуга или товар), источник товара (склад или под заказ), ссылка на позицию, снимок названия и цены по умолчанию, цена в заказе, количество, флаг выполнения, статус закупки для позиции под заказ. |
 | `services` | ID, название, категория, цена по умолчанию, описание, длительность, признак архива. |
 | `products` | ID, название, категория, остаток, цена закупки при наличии, цена продажи, порог малого остатка, примечание, признак архива. |
-| `special_order_products` | ID, артикул при наличии, название и ключ для сопоставления, категория, цена, наличие или срок, доступность, дата обновления. |
+| `special_order_products` | ID, версия прайса, источник и порядок строки, полное и короткое имена, разделы, оптовая и розничная цены, остаток поставщика, необязательный артикул. |
+| `price_lists` | Имя файла, дата прайса, время импорта, число позиций и признак текущего снимка. Частичный уникальный индекс разрешает один текущий прайс. |
+| `price_headings` | Нормализованный ключ заголовка, исходный текст и утверждённый уровень от 0 до 3. |
 | `appointments` | ID, начало, длительность, клиент, автомобиль, необязательная ссылка на заказ, комментарий. |
 | `vehicle_catalog` | Каноническое дерево марка → модель → поколение. ID, родитель, тип записи, имя, алиасы для поиска, годы выпуска поколения. |
 | `import_profiles` | ID, название профиля, лист, строка заголовков, сопоставление полей и колонок. |
@@ -50,7 +52,7 @@
 | Справочник авто | `search_vehicle_catalog`, `list_vehicle_catalog_children`, `save_catalog_entry`, `delete_catalog_entry` |
 | Заказы | `list_orders`, `get_order`, `create_order`, `update_order`, `set_order_status`, `list_order_changes` |
 | Услуги и склад | `list_services`, `save_service`, `archive_service`, `list_products`, `save_product`, `adjust_stock`, `delete_product` |
-| Товары под заказ | `list_special_order_products`, `preview_catalog_import`, `apply_catalog_import`, `save_import_profile`, `list_import_profiles`, `list_pending_purchases`, `set_purchase_status` |
+| Товары под заказ | `list_special_order_products`, `preview_supplier_price`, `replace_supplier_price`, `restore_supplier_price`, `supplier_price_status`, `preview_price_list`, `import_price_list`, `list_purchases`, `set_purchase_status` |
 | Календарь | `list_appointments`, `get_appointment`, `save_appointment`, `delete_appointment` |
 | Поиск и резервные копии | `global_search`, `create_backup`, `validate_backup`, `restore_backup` |
 

@@ -54,6 +54,15 @@ fn validate(path: &Path) -> Result<Connection, Error> {
     ] {
         from.prepare(sql)?;
     }
+    if version >= 5 {
+        for sql in [
+            "SELECT id, price_date, is_current FROM price_lists LIMIT 0",
+            "SELECT heading_key, level FROM price_headings LIMIT 0",
+            "SELECT price_list_id, cost, stock, source_row FROM special_order_products LIMIT 0",
+        ] {
+            from.prepare(sql)?;
+        }
+    }
     Ok(from)
 }
 
