@@ -50,6 +50,7 @@ pub(crate) fn with_db_mut<T>(
     }
     operation(connection.as_mut().expect("initialized connection")).map_err(|e| {
         eprintln!("{e}");
+        let _ = crate::runtime_log::record(app, &e.to_string());
         "Не удалось выполнить операцию с базой данных.".to_owned()
     })
 }

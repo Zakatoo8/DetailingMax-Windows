@@ -21,6 +21,26 @@
     ]
   },
   "bundle": {
-    "active": false
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      },
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "languages": [
+          "Russian",
+          "English"
+        ],
+        "installMode": "currentUser",
+        "installerHooks": "nsis-hooks.nsh"
+      }
+    },
+    "active": true
   }
 }

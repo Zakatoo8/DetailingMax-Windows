@@ -7,17 +7,17 @@
 .inventory-row {min-height:56px;margin-bottom:8px;display:grid;grid-template-columns:minmax(180px,2.2fr) repeat(3,minmax(85px,1fr));align-items:center;gap:10px;padding:9px 18px;background:var(--s);border:1px solid var(--b);border-radius:14px;font-size:14px;font-weight:600}
 .inventory-row[data-animate=true] {animation:inventory-row-in .5s var(--ease) both}
 @keyframes inventory-row-in {from {opacity:0;transform:translateY(10px)}}
-.inventory-row small {display:block;color:var(--m);font-size:11px;font-weight:500}
+.inventory-row small {display:block;color:var(--muted-ink);font-size:11px;font-weight:500}
 .inventory-end,.inventory-quantity {display:flex;align-items:center;gap:8px}
 .inventory-quantity button,.inventory-end button {border:1px solid var(--b);border-radius:6px;padding:0 6px}
-.inventory-drop {border:1px dashed var(--b);border-radius:12px;padding:12px;color:var(--m);text-align:center}
+.inventory-drop {border:1px dashed var(--b);border-radius:12px;padding:12px;color:var(--muted-ink);text-align:center}
 .inventory-drop:hover,.inventory-drop[data-dragging=true] {border-color:var(--a);color:var(--t)}
 .inventory-modal {max-width:480px}
 .inventory-form {display:grid;gap:10px}
 .inventory-form textarea {width:100%;min-height:60px;resize:vertical}
 .inventory-form .btn {justify-self:start}
 .inventory-mapping {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
-.inventory-mapping label {display:grid;gap:5px;font-size:12px;color:var(--m)}
+.inventory-mapping label {display:grid;gap:5px;font-size:12px;color:var(--muted-ink)}
 .inventory-preview {overflow:auto;font-size:12px;max-height:250px}
 .inventory-preview th,.inventory-preview td {padding:6px;border:1px solid var(--b);text-align:left}
 .inventory-purchases {max-height:150px;overflow:auto;font-size:13px;border-top:1px solid var(--b);padding-top:10px}

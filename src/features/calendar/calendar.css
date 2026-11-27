@@ -5,14 +5,14 @@
 .calendar-week,.calendar-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px}
 .calendar-week>section,.calendar-month>button{border:1px solid var(--b);border-radius:16px;background:var(--s);padding:10px;min-height:330px;text-align:left}
 .calendar-week>section[data-today=true],.calendar-month>button[data-today=true]{border-color:var(--a)}
-.calendar-day-heading{display:grid;text-align:left;color:var(--m);font-size:12px;font-weight:700;width:100%;margin-bottom:8px}
+.calendar-day-heading{display:grid;text-align:left;color:var(--muted-ink);font-size:12px;font-weight:700;width:100%;margin-bottom:8px}
 .calendar-day-heading b{font-size:22px;color:var(--t)}
 .calendar-event{display:block;text-align:left;width:100%;border-radius:8px;border-left:3px solid var(--a);background:color-mix(in srgb,var(--a) 14%,var(--s));font-size:12px;padding:7px;margin-bottom:5px;overflow-wrap:anywhere;animation:calendar-in .5s var(--ease) both}
-.calendar-event small{display:block;color:var(--m)}
+.calendar-event small{display:block;color:var(--muted-ink)}
 @keyframes calendar-in{from{opacity:0;transform:scale(.92)}}
 .calendar-month>button{min-height:58px}
 .calendar-month>button[data-other=true]{opacity:.55}
-.calendar-month small{margin-left:8px;color:var(--a)}
+.calendar-month small{margin-left:8px;color:var(--accent-ink)}
 .calendar-hours>div{display:grid;grid-template-columns:65px 1fr;border-bottom:1px solid var(--b);min-height:37px;gap:12px;align-items:start;padding:5px 0}
 .calendar-hours .calendar-event{max-width:450px}
 .calendar-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}

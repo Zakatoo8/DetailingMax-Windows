@@ -11,6 +11,7 @@ mod order_workspace;
 mod preferences;
 mod price_import;
 mod repositories;
+mod runtime_log;
 mod settings;
 
 fn main() {
@@ -68,6 +69,8 @@ fn main() {
             preferences::add_catalog_entry,
             preferences::delete_catalog_entry,
             preferences::global_search,
+            runtime_log::log_runtime_error,
+            runtime_log::restart_app,
             settings::set_setting
         ])
         .run(context)

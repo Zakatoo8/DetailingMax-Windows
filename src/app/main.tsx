@@ -15,6 +15,7 @@ import { resolveTheme } from '../lib/theme'
 import { getSetting, setSetting } from '../db/settings'
 import type { ThemePreference } from '../features/settings/Settings'
 import { Workspace } from './Workspace'
+import { ErrorBoundary, observeRuntimeFailures } from './ErrorBoundary'
 import './style.css'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
@@ -100,4 +101,5 @@ function Gallery() {
   </main>
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+observeRuntimeFailures()
+createRoot(document.getElementById('root')!).render(<ErrorBoundary><App /></ErrorBoundary>)
