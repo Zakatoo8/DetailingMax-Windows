@@ -18,7 +18,7 @@ import { useCatalogOptions, useOrderChoices } from './use-order-catalog'
 const copy = ru.newOrder
 const initial: OrderFields = { name: '', phone: '', brandId: '', modelId: '', generationId: '', plate: '' }
 
-export default function NewOrder({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+export default function NewOrder({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
   const { register, control, setValue, resetField, handleSubmit, formState } = useForm<OrderFields>({
     resolver: zodResolver(orderFields), defaultValues: initial, mode: 'onTouched',
   })
@@ -80,7 +80,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
     busy.current = true
     setSaveError('')
     try {
-      await orders.create({
+      const id = await orders.create({
         name: values.name, phone: normalizePhone(values.phone), plate: normalizePlate(values.plate),
         generationId: values.generationId,
         items: items.map(line => ({
@@ -88,7 +88,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
           price: parseMoney(line.priceText)!, completed: line.completed,
         })),
       })
-      onCreated()
+      onCreated(id)
     } catch (error) {
       setSaveError(typeof error === 'string' ? error : copy.saveError)
     } finally {

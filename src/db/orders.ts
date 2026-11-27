@@ -9,7 +9,40 @@ export interface CreateOrderInput {
   items: Array<{ source: 'service' | 'stock' | 'special'; id: number; quantity: number; price: number; completed: boolean }>
 }
 
+export interface OrderSummary extends Pick<Order, 'id' | 'status' | 'receivedAt' | 'statusChangedAt' | 'note'> {
+  name: string
+  phone: string
+  plate: string
+  brand: string
+  model: string
+  generation: string
+  yearFrom: number | null
+  yearTo: number | null
+  total: number
+}
+type DraftItem = CreateOrderInput['items'][number]
+export interface OrderChanges {
+  id: number
+  actor: string
+  changedAt: string
+  kind: 'status' | 'price'
+  previousValue: string | null
+  newValue: string | null
+}
+interface Details {
+  items: Array<Omit<DraftItem, 'id'> & { id: number; sourceId: number; name: string; defaultPrice: number; stock: number | null }>
+  changes: OrderChanges[]
+}
+interface Edit {
+  id: number
+  note: string
+  status: OrderSummary['status']
+  items: Array<DraftItem & { itemId?: number }>
+}
 export const orders = {
+  summaries: () => invoke<OrderSummary[]>('list_order_summaries'),
+  details: (id: number) => invoke<Details>('read_order_details', { id }),
+  update: (edit: Edit) => invoke<void>('update_order', { edit }),
   create: (input: CreateOrderInput) => invoke<number>('create_order', { input }),
   list: () => invoke<Order[]>('list_orders'),
   get: (id: number) => invoke<Order | null>('get_order', { id }),

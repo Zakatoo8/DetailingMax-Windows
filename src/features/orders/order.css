@@ -39,10 +39,6 @@
 .order-confirm { max-width:440px; }
 .order-confirm p { margin-bottom:16px; }
 .order-confirm .order-actions { justify-content:flex-end; }
-.order-screen-heading { display:flex;align-items:start;justify-content:space-between;gap:14px; }
-.temporary-orders { display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 215px);overflow:auto; }
-.temporary-orders li { display:flex;align-items:center;gap:16px;border:1px solid var(--b);background:var(--s);border-radius:14px;padding:12px 18px; }
-.temporary-orders li > :last-child { margin-left:auto; }
 @media(max-width:700px) {
   .order-columns { grid-template-columns:1fr;gap:16px; }
   .new-order-modal { padding:22px 18px; }

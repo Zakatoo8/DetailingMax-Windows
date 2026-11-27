@@ -1,0 +1,351 @@
+use crate::{
+    new_order::{insert_line, Line, SaveError, MAX_MONEY},
+    settings::with_db,
+};
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use tauri::AppHandle;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    id: i64,
+    name: String,
+    phone: String,
+    plate: String,
+    brand: String,
+    model: String,
+    generation: String,
+    year_from: Option<i64>,
+    year_to: Option<i64>,
+    status: String,
+    received_at: String,
+    status_changed_at: String,
+    note: String,
+    total: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Item {
+    id: i64,
+    source: String,
+    source_id: i64,
+    name: String,
+    default_price: i64,
+    price: i64,
+    quantity: i64,
+    completed: bool,
+    stock: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Change {
+    id: i64,
+    actor: String,
+    changed_at: String,
+    kind: String,
+    previous_value: Option<String>,
+    new_value: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Details {
+    items: Vec<Item>,
+    changes: Vec<Change>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EditedLine {
+    item_id: Option<i64>,
+    #[serde(flatten)]
+    line: Line,
+}
+
+#[derive(Deserialize)]
+pub struct Edit {
+    id: i64,
+    note: String,
+    status: String,
+    items: Vec<EditedLine>,
+}
+
+async fn read<T: Send + 'static>(
+    app: AppHandle,
+    op: impl FnOnce(&Connection) -> rusqlite::Result<T> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || with_db(&app, op))
+        .await
+        .map_err(|e| {
+            eprintln!("{e}");
+            "Не удалось прочитать заказ.".to_owned()
+        })?
+}
+
+#[tauri::command]
+pub async fn list_order_summaries(app: AppHandle) -> Result<Vec<Summary>, String> {
+    read(app, |db| {
+        let mut statement = db.prepare(
+            "SELECT o.id, c.name, c.phone, v.plate, b.name, m.name, g.name, g.year_from, g.year_to,
+                o.status, o.received_at, o.status_changed_at, o.note, coalesce(i.total, 0)
+             FROM orders o JOIN clients c ON c.id=o.client_id JOIN vehicles v ON v.id=o.vehicle_id
+             JOIN vehicle_catalog g ON g.id=v.generation_id
+             JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id
+             LEFT JOIN (SELECT order_id, sum(price*quantity) AS total FROM order_items GROUP BY order_id) i ON i.order_id=o.id
+             ORDER BY o.received_at DESC, o.id DESC",
+        )?;
+        let rows = statement.query_map([], |r| Ok(Summary {
+            id:r.get(0)?, name:r.get(1)?, phone:r.get(2)?, plate:r.get(3)?,
+            brand:r.get(4)?, model:r.get(5)?, generation:r.get(6)?, year_from:r.get(7)?,year_to:r.get(8)?,
+            status:r.get(9)?, received_at:r.get(10)?,status_changed_at:r.get(11)?,note:r.get(12)?,total:r.get(13)?,
+        }))?;
+        rows.collect()
+    }).await
+}
+
+fn read_item(r: &Row<'_>) -> rusqlite::Result<Item> {
+    Ok(Item {
+        id: r.get(0)?,
+        source: r.get(1)?,
+        source_id: r.get(2)?,
+        name: r.get(3)?,
+        default_price: r.get(4)?,
+        price: r.get(5)?,
+        quantity: r.get(6)?,
+        completed: r.get(7)?,
+        stock: r.get(8)?,
+    })
+}
+
+fn items(db: &Connection, id: i64) -> rusqlite::Result<Vec<Item>> {
+    let mut statement = db.prepare(
+        "SELECT i.id, CASE WHEN i.service_id IS NOT NULL THEN 'service'
+                WHEN i.product_id IS NOT NULL THEN 'stock' ELSE 'special' END,
+                coalesce(i.service_id,i.product_id,i.special_order_product_id),
+                i.name,i.default_price,i.price,i.quantity,i.completed,p.stock
+         FROM order_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.order_id=?1 ORDER BY i.id",
+    )?;
+    let rows = statement.query_map([id], read_item)?;
+    rows.collect()
+}
+
+#[tauri::command]
+pub async fn read_order_details(app: AppHandle, id: i64) -> Result<Details, String> {
+    read(app, move |db| {
+        let mut statement = db.prepare(
+            "SELECT id,actor,changed_at,kind,previous_value,new_value
+             FROM order_changes WHERE order_id=?1 ORDER BY id DESC",
+        )?;
+        let changes = statement
+            .query_map([id], |r| {
+                Ok(Change {
+                    id: r.get(0)?,
+                    actor: r.get(1)?,
+                    changed_at: r.get(2)?,
+                    kind: r.get(3)?,
+                    previous_value: r.get(4)?,
+                    new_value: r.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Details {
+            items: items(db, id)?,
+            changes,
+        })
+    })
+    .await
+}
+
+fn stock_delta(tx: &Transaction<'_>, id: i64, delta: i64) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE products SET stock=stock+?1 WHERE id=?2",
+        params![delta, id],
+    )?;
+    Ok(())
+}
+
+fn log(
+    tx: &Transaction<'_>,
+    id: i64,
+    actor: &str,
+    kind: &str,
+    before: &str,
+    after: &str,
+) -> rusqlite::Result<()> {
+    tx.execute("INSERT INTO order_changes(order_id,actor,kind,previous_value,new_value) VALUES(?1,?2,?3,?4,?5)",
+        params![id,actor,kind,before,after])?;
+    Ok(())
+}
+
+fn status_step(current: &str, next: &str) -> bool {
+    current == next
+        || matches!(
+            (current, next),
+            ("in_progress", "ready")
+                | ("ready", "in_progress")
+                | ("ready", "archived")
+                | ("archived", "ready")
+        )
+}
+
+fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
+    let total = edit.items.iter().try_fold(0_i64, |total, item| {
+        let line = &item.line;
+        if line.quantity <= 0 || line.price < 0 {
+            return None;
+        }
+        total
+            .checked_add(line.price.checked_mul(line.quantity)?)
+            .filter(|amount| *amount <= MAX_MONEY)
+    });
+    if total.is_none() {
+        return Err(SaveError::Invalid("Проверьте цены и количество позиций."));
+    }
+    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    let current: String = tx
+        .query_row("SELECT status FROM orders WHERE id=?1", [edit.id], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or(SaveError::Invalid("Заказ не найден."))?;
+    if !status_step(&current, &edit.status) {
+        return Err(SaveError::Invalid(
+            "Обновите карточку и повторите смену статуса.",
+        ));
+    }
+    let actor: String = tx
+        .query_row(
+            "SELECT value FROM settings WHERE key='user_name'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or_else(|| "Владелец".into());
+    let mut history: HashMap<_, _> = items(&tx, edit.id)?
+        .into_iter()
+        .map(|item| (item.id, item))
+        .collect();
+    for item in edit.items {
+        let line = item.line;
+        if let Some(id) = item.item_id {
+            let before = history.remove(&id).ok_or(SaveError::Invalid(
+                "Позиция изменена. Откройте карточку заново.",
+            ))?;
+            if before.source_id != line.id || before.source != line.source.key() {
+                return Err(SaveError::Invalid("Источник существующей позиции изменён."));
+            }
+            if before.source == "stock" {
+                stock_delta(&tx, before.source_id, before.quantity - line.quantity)?;
+            }
+            if before.price != line.price {
+                log(
+                    &tx,
+                    edit.id,
+                    &actor,
+                    "price",
+                    &format!("{}\n{}", before.name, before.price),
+                    &line.price.to_string(),
+                )?;
+            }
+            tx.execute(
+                "UPDATE order_items SET price=?1,quantity=?2,completed=?3 WHERE id=?4",
+                params![line.price, line.quantity, line.completed, id],
+            )?;
+        } else {
+            insert_line(&tx, edit.id, line)?;
+        }
+    }
+    for old in history.into_values() {
+        if old.source == "stock" {
+            stock_delta(&tx, old.source_id, old.quantity)?;
+        }
+        tx.execute("DELETE FROM order_items WHERE id=?1", [old.id])?;
+    }
+    if current != edit.status {
+        log(&tx, edit.id, &actor, "status", &current, &edit.status)?;
+        tx.execute("UPDATE orders SET status=?1,status_changed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?2",
+            params![edit.status,edit.id])?;
+    }
+    tx.execute(
+        "UPDATE orders SET note=?1 WHERE id=?2",
+        params![edit.note, edit.id],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn update_order(app: AppHandle, edit: Edit) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || with_db(&app, |db| Ok(save(db, edit))))
+        .await
+        .map_err(|e| {
+            eprintln!("{e}");
+            "Не удалось сохранить изменения.".to_owned()
+        })??
+        .map_err(SaveError::message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::new_order::Source;
+    #[test]
+    fn edits_prices_and_stock_and_logs_status_steps() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        db.execute_batch("INSERT INTO clients(name,phone) VALUES ('Имя','+79000000000');
+           INSERT INTO vehicles(client_id,generation_id,plate) VALUES(1,'lada/2114/I-2001','А111АА77');
+           INSERT INTO orders(client_id,vehicle_id) VALUES(1,1);
+           INSERT INTO products(name,stock,sale_price) VALUES('Товар',4,100);
+           INSERT INTO order_items(order_id,kind,product_id,name,default_price,price,quantity)
+             VALUES (1,'product',1,'Товар',100,100,2);").unwrap();
+        assert!(!status_step("in_progress", "archived"));
+        save(
+            &db,
+            Edit {
+                id: 1,
+                note: "Заметка".into(),
+                status: "ready".into(),
+                items: vec![EditedLine {
+                    item_id: Some(1),
+                    line: Line {
+                        source: Source::Stock,
+                        id: 1,
+                        quantity: 3,
+                        price: 150,
+                        completed: true,
+                    },
+                }],
+            },
+        )
+        .unwrap();
+        let row: (i64, i64, i64, String) = db
+            .query_row(
+                "SELECT (SELECT stock FROM products), (SELECT price*quantity FROM order_items),
+                    (SELECT count(*) FROM order_changes),status FROM orders",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (3, 450, 2, "ready".into()));
+        save(
+            &db,
+            Edit {
+                id: 1,
+                note: String::new(),
+                status: "archived".into(),
+                items: vec![],
+            },
+        )
+        .unwrap();
+        let stock: i64 = db
+            .query_row("SELECT stock FROM products", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(stock, 6);
+    }
+}

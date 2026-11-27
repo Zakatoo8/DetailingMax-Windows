@@ -1,0 +1,120 @@
+import { useEffect, useRef, useState } from 'react'
+import { Badge, Button, Modal, Plate } from '../../components/ui'
+import { orders, type OrderChanges, type OrderSummary } from '../../db/orders'
+import { ru } from '../../i18n/ru'
+import { formatGeneration } from '../../lib/catalog'
+import { formatMoney, parseMoney } from '../../lib/money'
+import { formatPhone } from '../../lib/phone'
+import { formatPlate } from '../../lib/plate'
+import { OrderAmount, OrderChecklist } from '../orders/OrderChecklist'
+import { editablePrice, orderTotal, type Choice, type Line } from '../orders/order-draft'
+import { useOrderChoices } from '../orders/use-order-catalog'
+
+type DetailLine = Line & { itemId?: number }
+type Status = OrderSummary['status']
+const copy = ru.carsScreen
+const badge = { in_progress: 0, ready: 1, archived: 2 } as const
+const steps: Record<Status, Status[]> = { in_progress:['ready'], ready:['in_progress','archived'], archived:['ready'] }
+const stamp = new Intl.DateTimeFormat('ru-RU',{ dateStyle:'short', timeStyle:'short' })
+
+export default function OrderDetails({ order, onClose, onSaved }: { order: OrderSummary; onClose: () => void; onSaved: () => void }) {
+  const { choices, loadingChoices, catalogError } = useOrderChoices()
+  const [items, setItems] = useState<DetailLine[]>()
+  const [changes, setChanges] = useState<OrderChanges[]>([])
+  const [note, setNote] = useState(order.note)
+  const [error, setError] = useState('')
+  const [archive, setArchive] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const busy = useRef(false)
+  useEffect(() => {
+    let alive = true
+    orders.details(order.id).then(result => {
+      if (!alive) return
+      setItems(result.items.map(item => ({
+        itemId:item.id, id:item.sourceId, source:item.source, name:item.name, defaultPrice:item.defaultPrice,
+        quantity:item.quantity, completed:item.completed, priceText:editablePrice(item.price),
+        stock:item.stock === null ? undefined : item.stock+item.quantity,
+      })))
+      setChanges(result.changes)
+    }, () => { if (alive) setError(copy.detailError) })
+    return () => { alive = false }
+  }, [order.id])
+  const same = (a: Choice,b: Choice) => a.id===b.id && a.source===b.source
+  const total = orderTotal(items ?? [])
+  function add(choice: Choice) {
+    setItems(previous => previous?.some(line=>same(line,choice))
+      ? previous.map(line=>same(line,choice) ? {...line,quantity:Math.min(Number.MAX_SAFE_INTEGER,line.quantity+1)} : line)
+      : [...(previous ?? []),{...choice,quantity:1,priceText:editablePrice(choice.defaultPrice),completed:false}])
+  }
+  async function save(status: Status) {
+    if (!items || total === null || busy.current) return
+    busy.current = true
+    setSaving(true)
+    setError('')
+    setArchive(false)
+    try {
+      await orders.update({ id:order.id,note,status,items:items.map(line=>({
+        itemId:line.itemId,source:line.source,id:line.id,quantity:line.quantity,
+        price:parseMoney(line.priceText)!,completed:line.completed,
+      })) })
+      onSaved()
+    } catch (error) {
+      setError(typeof error==='string' ? error : copy.detailError)
+    } finally {
+      busy.current = false
+      setSaving(false)
+    }
+  }
+  function history(change: OrderChanges) {
+    if (change.kind === 'status') {
+      const name = (value: string | null) => ru.statuses[badge[value as Status]] ?? '—'
+      return copy.historyStatus(name(change.previousValue),name(change.newValue))
+    }
+    const [name, old] = (change.previousValue ?? '').split('\n')
+    return copy.historyPrice(name,formatMoney(Number(old ?? 0)),formatMoney(Number(change.newValue ?? 0)))
+  }
+  const generation = order.yearFrom === null ? order.generation
+    : formatGeneration({name:order.generation,yearFrom:order.yearFrom,yearTo:order.yearTo})
+  return <>
+    <Modal open title={copy.orderTitle(order.id)} onChange={open => { if (!open && !busy.current) onClose() }}
+      onEscapeKeyDown={event=>{if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"]')) event.preventDefault()}}
+      className="new-order-modal">
+      <fieldset className="order-columns" disabled={saving}>
+        <div className="order-meta">
+          <h3>{ru.newOrder.customer}</h3><p>{order.name}</p><p>{formatPhone(order.phone)}</p>
+          <h3>{ru.newOrder.vehicle}</h3><p><strong>{order.brand} {order.model}</strong> · {generation}</p>
+          <p><Plate>{formatPlate(order.plate)}</Plate></p>
+          <p>{copy.received(stamp.format(new Date(order.receivedAt)))}</p>
+          <p><Badge index={badge[order.status]} /> · {stamp.format(new Date(order.statusChangedAt))}</p>
+          <label className="field"><span>{copy.note}</span><textarea value={note} onChange={event => setNote(event.target.value)} /></label>
+          <div className="order-history"><h3>{copy.history}</h3>
+            {changes.length ? <ul>{changes.map(change => <li key={change.id}>{stamp.format(new Date(change.changedAt))} · {change.actor} · {history(change)}</li>)}</ul>
+              : <p>{copy.noHistory}</p>}
+          </div>
+        </div>
+        <div className="order-checklist">
+          {items && <>
+            <OrderChecklist choices={choices} items={items} add={add} unavailable={catalogError} loading={loadingChoices}
+              change={line=>setItems(previous=>previous?.map(item=>same(item,line)?{...item,...line}:item))}
+              remove={line=>setItems(previous=>previous?.filter(item=>!same(item,line)))} />
+            <p className="order-muted">{copy.progress(items.filter(item=>item.completed).length,items.length)}</p>
+          </>}
+          {!items && !error && <div className="car-skeleton" aria-busy="true" />}
+          {error && <p className="order-error" role="alert">{error}</p>}
+          <div className="order-totals"><OrderAmount total={total} />
+            <Button disabled={!items || total===null} onClick={()=>void save(order.status)}>{copy.save}</Button></div>
+          <div className="order-actions order-status-actions">
+            {steps[order.status].map(status=><Button key={status} ghost disabled={!items || total===null}
+              onClick={()=>status==='archived' ? setArchive(true) : void save(status)}>{copy.steps[status]}</Button>)}
+          </div>
+        </div>
+      </fieldset>
+    </Modal>
+    {archive && <Modal open title={copy.archiveTitle} className="order-confirm" onChange={v=>{if(!v)setArchive(false)}}>
+      <p>{copy.archiveText}</p><div className="order-actions">
+        <Button ghost onClick={()=>setArchive(false)}>{copy.cancel}</Button>
+        <Button onClick={()=>void save('archived')}>{copy.steps.archived}</Button>
+      </div>
+    </Modal>}
+  </>
+}

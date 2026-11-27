@@ -3,11 +3,11 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBe
 use serde::Deserialize;
 use tauri::AppHandle;
 
-const MAX_MONEY: i64 = 9_007_199_254_740_991;
+pub(crate) const MAX_MONEY: i64 = 9_007_199_254_740_991;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Source {
+pub(crate) enum Source {
     Service,
     Stock,
     Special,
@@ -15,12 +15,22 @@ enum Source {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Line {
-    source: Source,
-    id: i64,
-    quantity: i64,
-    price: i64,
-    completed: bool,
+pub(crate) struct Line {
+    pub(crate) source: Source,
+    pub(crate) id: i64,
+    pub(crate) quantity: i64,
+    pub(crate) price: i64,
+    pub(crate) completed: bool,
+}
+
+impl Source {
+    pub(crate) fn key(&self) -> &'static str {
+        match self {
+            Self::Service => "service",
+            Self::Stock => "stock",
+            Self::Special => "special",
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -34,7 +44,7 @@ pub struct NewOrder {
 }
 
 #[derive(Debug)]
-enum SaveError {
+pub(crate) enum SaveError {
     Invalid(&'static str),
     Database(rusqlite::Error),
 }
@@ -46,7 +56,7 @@ impl From<rusqlite::Error> for SaveError {
 }
 
 impl SaveError {
-    fn message(self) -> String {
+    pub(crate) fn message(self) -> String {
         match self {
             Self::Invalid(message) => message.into(),
             Self::Database(error) => {
@@ -147,7 +157,11 @@ fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
     Ok(order_id)
 }
 
-fn insert_line(tx: &Transaction<'_>, order_id: i64, line: Line) -> Result<(), SaveError> {
+pub(crate) fn insert_line(
+    tx: &Transaction<'_>,
+    order_id: i64,
+    line: Line,
+) -> Result<(), SaveError> {
     let (query, kind, service_id, product_id, special_id, status) = match line.source {
         Source::Service => (
             "SELECT name, default_price FROM services WHERE id=?1 AND archived=0",

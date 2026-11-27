@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Button, Dock, Toast } from '../components/ui'
-import { TemporaryOrders } from '../features/orders/TemporaryOrders'
+import { Dock, Toast } from '../components/ui'
+import { Cars } from '../features/cars/Cars'
 import '../features/orders/order.css'
 import { Welcome } from '../features/welcome/Welcome'
 import { ru } from '../i18n/ru'
@@ -12,6 +12,7 @@ const NewOrder = lazy(() => import('../features/orders/NewOrder'))
 export function Workspace() {
   const [welcoming, setWelcoming] = useState(true)
   const [revision, setRevision] = useState(0)
+  const [newId, setNewId] = useState<number | null>(null)
   const [notice, setNotice] = useState(0)
   useEffect(() => {
     if (!notice) return
@@ -39,18 +40,15 @@ export function Workspace() {
         <motion.main className="screen workspace" key={active}
           initial={{ opacity: 0, y: reduced ? 0 : 12 }} animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduced ? .15 : .55, ease: [.2, .8, .2, 1] }}>
-          {active === 'cars' ? <>
-            <div className="order-screen-heading"><h1>{ru.headings.cars}</h1>
-              <Button onClick={() => changeOrder(true)}>{ru.newOrder.accept}</Button></div>
-            <TemporaryOrders revision={revision} />
-          </> : <>
+          {active === 'cars' ? <Cars revision={revision} newId={newId} accept={() => changeOrder(true)} /> : <>
             <h1>{ru.headings[active]}</h1>
             <div className="empty-state">{ru.empty[active]}</div>
           </>}
         </motion.main>
       </AnimatePresence>
       <Dock active={active} onChange={select} onAdd={() => changeOrder(true)} animated />
-      {orderOpen && <Suspense fallback={null}><NewOrder onClose={() => changeOrder(false)} onCreated={() => {
+      {orderOpen && <Suspense fallback={null}><NewOrder onClose={() => changeOrder(false)} onCreated={id => {
+        setNewId(id)
         changeOrder(false)
         select('cars')
         setRevision(previous => previous + 1)

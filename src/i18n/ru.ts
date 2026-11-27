@@ -1,4 +1,19 @@
 export const ru = {
+  carsScreen: {
+    all: 'Все', ready: 'Готовы', status: 'Фильтр по статусу', view: 'Вид заказов',
+    search: 'Поиск по автомобилю, госномеру или клиенту', noStatus: 'Заказов с этим статусом пока нет.',
+    preferencesError: 'Не удалось загрузить или сохранить настройки вида.',
+    detailError: 'Не удалось открыть или сохранить карточку заказа.',
+    received: (date: string) => `Дата приёма · ${date}`,
+    orderTitle: (id: number) => `Заказ №${id}`,
+    note: 'Заметка', history: 'История изменений', noHistory: 'Изменений пока нет.',
+    historyStatus: (from: string, to: string) => `Статус: ${from} → ${to}`,
+    historyPrice: (name: string, from: string, to: string) => `${name}: ${from} → ${to}`,
+    progress: (done: number, count: number) => `Выполнено ${done} из ${count}`,
+    save: 'Сохранить изменения', archiveTitle: 'Перенести заказ в архив?',
+    archiveText: 'Заказ будет доступен в разделе «Архив». Его можно вернуть в «Готовы».',
+    cancel: 'Отмена', steps: { in_progress: 'Вернуть в работу', ready: 'Отметить готовым', archived: 'В архив' },
+  },
   newOrder: {
     customer: 'Заказчик', name: 'ФИО', phone: 'Телефон', vehicle: 'Автомобиль',
     brand: 'Марка', model: 'Модель', generation: 'Поколение', plate: 'Госномер',

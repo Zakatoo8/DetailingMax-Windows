@@ -1,0 +1,26 @@
+.cars-page { display:flex;flex-direction:column;height:100%;min-height:0;padding-bottom:87px; }
+.cars-header { display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:15px; }
+.cars-header h1 { margin:0 auto 0 0; }
+.cars-search { background:var(--s);border:1px solid var(--b);border-radius:12px;padding:8px 13px;width:min(100%,385px);margin-bottom:14px;font-size:13px; }
+.cars-scroll { flex:1;min-height:0;overflow:auto;scrollbar-width:thin;padding:2px; }
+.cars-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;position:relative; }
+.cars-grid.list { grid-template-columns:1fr;gap:10px; }
+.cars-grid.virtual { display:block; }
+.car-card,.car-skeleton { min-width:0;border:1px solid var(--b);border-radius:20px;background:var(--s);min-height:130px; }
+.car-card { position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;padding:16px 18px;text-align:left;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--t) 6%,transparent);transition:border-color .65s; }
+.car-card[data-new="true"] { border-color:var(--a); }
+.car-card:hover { translate:0 -2px; }
+.car-card-top,.car-card-bottom { display:flex;justify-content:space-between;align-items:center;gap:8px; }
+.car-identity strong { display:block;font-size:16px; }
+.car-identity small,.car-card-bottom { color:var(--m);font-size:12px; }
+.car-card-bottom b { color:var(--t);font-size:16px;white-space:nowrap; }
+.cars-grid.list .car-card { min-height:64px;display:grid;grid-template-columns:minmax(210px,1fr) minmax(160px,1fr) minmax(150px,1fr);align-items:center;padding:10px 20px; }
+.cars-grid.list .car-card-top { justify-content:flex-start; }
+.cars-scroll .empty-state .btn { margin-left:12px; }
+.order-meta p { margin:6px 0;font-size:14px; }
+.order-meta textarea { width:100%;min-height:90px;resize:vertical;color:var(--t); }
+.order-history { margin-top:16px;font-size:12px;color:var(--m); }
+.order-history li { border-top:1px solid var(--b);padding:7px 0; }
+.order-status-actions { margin-top:10px; }
+@media(max-width:1190px) { .cars-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:950px) { .cars-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
