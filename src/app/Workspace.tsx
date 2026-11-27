@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Button, Dock, Toast } from '../components/ui'
 import { TemporaryOrders } from '../features/orders/TemporaryOrders'
 import '../features/orders/order.css'
@@ -49,7 +49,7 @@ export function Workspace() {
           </>}
         </motion.main>
       </AnimatePresence>
-      <LayoutGroup><Dock active={active} onChange={select} onAdd={() => changeOrder(true)} animated /></LayoutGroup>
+      <Dock active={active} onChange={select} onAdd={() => changeOrder(true)} animated />
       {orderOpen && <Suspense fallback={null}><NewOrder onClose={() => changeOrder(false)} onCreated={() => {
         changeOrder(false)
         select('cars')

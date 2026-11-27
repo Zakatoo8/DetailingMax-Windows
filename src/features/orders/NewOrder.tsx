@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } 
 import { flushSync } from 'react-dom'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button, Field, Modal, Plate } from '../../components/ui'
+import { Button, Field, Modal } from '../../components/ui'
 import { clients } from '../../db/clients'
 import { orders } from '../../db/orders'
 import type { Client } from '../../db/records'
@@ -136,7 +136,6 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
                   <Field label={copy.plate} {...field} autoComplete="off" aria-invalid={!!errors.plate}
                     onChange={event => field.onChange(formatPlate(event.target.value))} />} />
                 {errors.plate && <p className="order-error">{errors.plate.message}</p>}
-                {draft.plate && <div className="order-plate-preview"><Plate>{draft.plate}</Plate></div>}
               </div>
             </div>
           </div>

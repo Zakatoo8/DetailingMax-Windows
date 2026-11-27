@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import * as Toggle from '@radix-ui/react-toggle-group'
 import { motion, useReducedMotion } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
-import { forwardRef, type ComponentProps, type ReactNode } from 'react'
+import { forwardRef, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { ru } from '../../i18n/ru'
 
 export function Button({ ghost, className = '', ...props }: ComponentProps<'button'> & { ghost?: boolean }) {
@@ -33,7 +33,10 @@ export function Modal({ open, onChange, title, children, className, onEscapeKeyD
 }) {
   return <Dialog.Root open={open} onOpenChange={onChange}><Dialog.Portal>
     <Dialog.Overlay className="veil" />
-    <Dialog.Content className={className ? 'modal ' + className : 'modal'} aria-describedby={undefined} onEscapeKeyDown={onEscapeKeyDown}>
+    <Dialog.Content className={className ? 'modal ' + className : 'modal'} aria-describedby={undefined} onEscapeKeyDown={onEscapeKeyDown}
+      onInteractOutside={event => {
+        if (event.target instanceof Element && event.target.closest('.titlebar')) event.preventDefault()
+      }}>
       <Dialog.Title>{title}</Dialog.Title>
       <Dialog.Close className="close" aria-label={ru.close}><X size={18} strokeWidth={1.5} /></Dialog.Close>
       {children}
@@ -50,11 +53,33 @@ export const tabs = ['cars', 'calendar', 'goods', 'clients', 'settings'] as cons
 export type Tab = typeof tabs[number]
 export function Dock({ active, onChange, onAdd, animated = false }: { active: Tab, onChange: (tab: Tab) => void, onAdd: () => void, animated?: boolean }) {
   const reduced = useReducedMotion()
-  return <nav className="dock" data-animated={animated && !reduced}>{tabs.map((tab, index) => <div className="dock-item" key={tab}>
-    {index === 2 && <button className="plus" aria-label={ru.add} onClick={onAdd}><Plus size={20} strokeWidth={1.5} /></button>}
-    <button aria-label={ru[tab]} aria-current={active === tab ? 'page' : undefined} onClick={() => onChange(tab)}>
-      {animated && !reduced && active === tab && <motion.span className="dock-selection" layoutId="dock-selection" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
-      <span className="dock-caption">{tab === 'settings' ? <Settings size={19} strokeWidth={1.5} /> : ru[tab]}</span>
-    </button>
-  </div>)}</nav>
+  const nav = useRef<HTMLElement>(null)
+  const [target, setTarget] = useState<{ x: number; scaleX: number }>()
+  const moving = animated && !reduced
+  useLayoutEffect(() => {
+    const element = nav.current
+    if (!element || !moving) return
+    const button = element.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!button) return
+    function measure() {
+      if (!button) return
+      const next = { x: button.offsetLeft, scaleX: button.offsetWidth / 100 }
+      setTarget(previous => previous?.x === next.x && previous.scaleX === next.scaleX ? previous : next)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    observer.observe(button)
+    return () => observer.disconnect()
+  }, [active, moving])
+  return <nav ref={nav} className="dock" data-animated={moving && !!target}>
+    {moving && target && <motion.span className="dock-selection" aria-hidden="true"
+      initial={false} animate={target} transition={{ type: 'spring', stiffness: 420, damping: 39, mass: .8 }} />}
+    {tabs.map((tab, index) => <div className="dock-item" key={tab}>
+      {index === 2 && <button className="plus" aria-label={ru.add} onClick={onAdd}><Plus size={20} strokeWidth={1.5} /></button>}
+      <button aria-label={ru[tab]} aria-current={active === tab ? 'page' : undefined} onClick={() => onChange(tab)}>
+        <span className="dock-caption">{tab === 'settings' ? <Settings size={19} strokeWidth={1.5} /> : ru[tab]}</span>
+      </button>
+    </div>)}
+  </nav>
 }

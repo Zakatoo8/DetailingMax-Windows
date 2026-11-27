@@ -15,7 +15,6 @@
 .order-option small { font-size:10px;color:var(--a);margin-left:6px; }
 .order-choice-search .order-options { width:min(360px,100%); }
 .order-picker-empty,.order-muted { padding:8px;color:var(--m);font-size:13px; }
-.order-plate-preview { margin-top:2px; }
 .order-actions { display:flex;flex-wrap:wrap;gap:8px;margin-bottom:9px; }
 .order-actions .btn { padding:7px 11px;font-size:12px; }
 .order-items { display:flex;flex-direction:column;gap:8px;min-height:240px; }
