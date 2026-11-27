@@ -7,7 +7,7 @@ export interface CreateOrderInput {
   phone: string
   plate: string
   generationId: string
-  items: Array<{ source: 'service' | 'stock' | 'special'; id: number; quantity: number; price: number; completed: boolean }>
+  items: Array<{ source: 'service' | 'stock' | 'special' | 'custom'; id: number; name?: string; quantity: number; price: number; completed: boolean }>
 }
 
 export interface OrderSummary extends Pick<Order, 'id' | 'status' | 'receivedAt' | 'statusChangedAt' | 'note'> {

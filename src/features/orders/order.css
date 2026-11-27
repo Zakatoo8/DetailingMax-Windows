@@ -43,3 +43,29 @@
   .order-columns { grid-template-columns:1fr;gap:16px; }
   .new-order-modal { padding:22px 18px; }
 }
+
+.order-items { position:relative;min-height:220px; }
+.order-item { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:44px;padding:8px 12px;animation:none; }
+.order-item .order-line-main { gap:5px; }
+.order-item .order-line-controls { gap:4px; }
+.order-item .order-warning,.order-item .order-error { grid-column:1/-1;margin:2px 0 0; }
+.order-item .order-price { font-size:14px;font-weight:600; }
+.order-price button { border-radius:5px;padding:2px 4px;white-space:nowrap; }
+.order-price button:hover { background:var(--s2); }
+.order-item .order-quantity { position:relative;gap:1px;white-space:nowrap; }
+.order-item .order-quantity button,.order-item .order-remove { width:17px;height:23px;opacity:0;transition:opacity .16s; }
+.order-item:not(:hover):not(:focus-within) .order-quantity button,.order-item:not(:hover):not(:focus-within) .order-remove { pointer-events:none; }
+.order-item:hover .order-quantity button,.order-item:focus-within .order-quantity button,.order-item:hover .order-remove,.order-item:focus-within .order-remove { opacity:1; }
+.order-item:hover .order-quantity button:disabled,.order-item:focus-within .order-quantity button:disabled { opacity:.4; }
+.order-item .order-line-controls input[type=checkbox] { width:13px;height:13px; }
+.order-item .order-price input { width:90px; }
+.order-item .order-price s { margin-left:3px; }
+.order-choice-search { margin:10px 0; }
+.order-choice-search .field { margin-bottom:0; }
+.order-choice-search .order-options { top:auto;bottom:calc(100% + 5px);max-height:250px;width:100%; }
+.order-option-heading { padding:5px 10px 2px;font-size:11px;color:var(--muted-ink); }
+.order-option small[data-tone] { display:inline-block;padding:0 6px;border-radius:20px;background:color-mix(in srgb,var(--a) 16%,transparent); }
+.order-option small[data-tone="stock"] { background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok-ink); }
+.order-summary { margin:6px 0 10px; }
+.order-columns .field:has([aria-invalid="true"]),.order-price input[aria-invalid="true"] { border-color:var(--wk);box-shadow:0 0 0 2px color-mix(in srgb,var(--wk) 14%,transparent); }
+@media(max-width:850px) { .order-item { grid-template-columns:1fr;gap:4px; } }

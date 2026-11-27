@@ -126,9 +126,9 @@ fn read_item(r: &Row<'_>) -> rusqlite::Result<Item> {
 
 fn items(db: &Connection, id: i64) -> rusqlite::Result<Vec<Item>> {
     let mut statement = db.prepare(
-        "SELECT i.id, CASE WHEN i.service_id IS NOT NULL THEN 'service'
+        "SELECT i.id, CASE WHEN i.kind='custom' THEN 'custom' WHEN i.service_id IS NOT NULL THEN 'service'
                 WHEN i.product_id IS NOT NULL THEN 'stock' ELSE 'special' END,
-                coalesce(i.service_id,i.product_id,i.special_order_product_id),
+                coalesce(i.service_id,i.product_id,i.special_order_product_id,-i.id),
                 i.name,i.default_price,i.price,i.quantity,i.completed,p.stock,i.purchase_status
          FROM order_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.order_id=?1 ORDER BY i.id",
     )?;
@@ -326,6 +326,7 @@ mod tests {
                     purchase_status: None,
                     line: Line {
                         source: Source::Stock,
+                        name: None,
                         id: 1,
                         quantity: 3,
                         price: 150,

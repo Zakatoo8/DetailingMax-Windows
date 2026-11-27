@@ -21,9 +21,11 @@ const initial: OrderFields = { name: '', phone: '', brandId: '', modelId: '', ge
 
 export default function NewOrder({ onClose, onCreated, onServices, prefill }: { onClose: () => void; onCreated: (id: number) => void; onServices: () => void;prefill?:ClientPrefill }) {
   const { register, control, setValue, resetField, handleSubmit, formState } = useForm<OrderFields>({
-    resolver: zodResolver(orderFields), defaultValues: prefill ? {...initial,name:prefill.client.name,phone:formatPhone(prefill.client.phone)} : initial, mode: 'onTouched',
+    resolver: zodResolver(orderFields), defaultValues: prefill ? {...initial,name:prefill.client.name,phone:formatPhone(prefill.client.phone)} : initial, mode: 'onSubmit', reValidateMode: 'onChange', shouldFocusError: false,
   })
-  const { errors, touchedFields, isSubmitting, isDirty } = formState
+  const { isSubmitting, isDirty } = formState
+  const [attempted,setAttempted] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
   const draft = useWatch({ control })
   const brandId = draft.brandId || undefined
   const modelId = draft.modelId || undefined
@@ -53,12 +55,38 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
   }, [phone])
 
   const total = orderTotal(items)
-  const complete = orderFields.safeParse(draft).success && items.length > 0 && total !== null
+  const fieldLabels: Record<keyof OrderFields,string> = { name:copy.name,phone:copy.phone,brandId:copy.brand,
+    modelId:copy.model,generationId:copy.generation,plate:copy.plate }
+  const parsed = attempted ? orderFields.safeParse(draft) : null
+  const errors: Partial<Record<keyof OrderFields,string>> = {}
+  if (parsed && !parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0] as keyof OrderFields
+      errors[key] ??= issue.message
+    }
+  }
+  const missing = (Object.keys(fieldLabels) as (keyof OrderFields)[]).filter(key=>errors[key]).map(key=>fieldLabels[key])
+  const badPrices = items.filter(line=>{const price=parseMoney(line.priceText);return price===null||price<0})
+  const summary = attempted ? [
+    missing.length ? copy.missingFields(missing) : '',
+    !items.length ? copy.mustAddPosition : '',
+    ...badPrices.map(line=>copy.requiredPrice(line.name)),
+    items.length && !badPrices.length && total===null ? copy.invalidTotal : '',
+  ].filter(Boolean) : []
+  function focusIssue() {
+    setAttempted(true)
+    requestAnimationFrame(() => {
+      const node = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
+        ?? form.current?.querySelector<HTMLElement>('.order-choice-search input')
+      node?.focus({ preventScroll:true })
+      node?.scrollIntoView({ block:'nearest' })
+    })
+  }
   const sameChoice = (a: Choice, b: Choice) => a.id === b.id && a.source === b.source
   function add(choice: Choice) {
     setItems(previous => previous.some(line => sameChoice(line, choice))
       ? previous.map(line => sameChoice(line, choice) ? { ...line, quantity: Math.min(Number.MAX_SAFE_INTEGER, line.quantity + 1) } : line)
-      : [...previous, { ...choice, priceText: formatMoneyNumber(choice.defaultPrice), quantity: 1, completed: false }])
+      : [...previous, { ...choice, priceText: choice.source === 'custom' ? '' : formatMoneyNumber(choice.defaultPrice), quantity: 1, completed: false }])
   }
 
   function select(field: 'brandId' | 'modelId' | 'generationId', id: string) {
@@ -79,7 +107,9 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
   }
 
   const submit = handleSubmit(async values => {
-    if (!complete || busy.current) return
+    setAttempted(true)
+    if (!items.length || total===null) { focusIssue(); return }
+    if (busy.current) return
     busy.current = true
     setSaveError('')
     try {
@@ -88,6 +118,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
         generationId: values.generationId,
         items: items.map(line => ({
           source: line.source, id: line.id, quantity: line.quantity,
+          name: line.source === 'custom' ? line.name : undefined,
           price: parseMoney(line.priceText)!, completed: line.completed,
         })),
       })
@@ -97,19 +128,19 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
     } finally {
       busy.current = false
     }
-  })
+  }, focusIssue)
 
   return <>
     <Modal open onChange={open => { if (!open) requestClose() }} title={ru.add} className="new-order-modal"
       onEscapeKeyDown={event => {
         if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"]')) event.preventDefault()
       }}>
-      <form className="new-order-form" onSubmit={submit} noValidate>
+      <form ref={form} className="new-order-form" onSubmit={submit} noValidate>
         <fieldset className="order-columns" disabled={isSubmitting}>
           <div className="order-details">
             <h3>{copy.customer}</h3>
             <Field label={copy.name} {...register('name')} autoComplete="off" maxLength={160} aria-invalid={!!errors.name} />
-            {errors.name && <p className="order-error">{errors.name.message}</p>}
+            {errors.name && <p className="order-error">{errors.name}</p>}
             {client?.phone === phone && phone !== dismissedPhone && <div className="order-customer-match">
               <span>{copy.found(client.name)}</span>
               <Button ghost onClick={() => {
@@ -119,7 +150,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
             </div>}
             <Controller name="phone" control={control} render={({ field }) =>
               <PhoneField value={field.value} onChange={field.onChange} onBlur={field.onBlur} inputRef={field.ref} error={!!errors.phone} />} />
-            {errors.phone && <p className="order-error">{errors.phone.message}</p>}
+            {errors.phone && <p className="order-error">{errors.phone}</p>}
             {lookupError && <p className="order-error">{copy.lookupError}</p>}
 
             <h3 className="order-vehicle-heading">{copy.vehicle}</h3>
@@ -144,17 +175,17 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
                 <Controller key={field} name={field} control={control} render={({ field: controlField }) =>
                   <CatalogPicker label={label} options={state?.options ?? []} value={controlField.value}
                     onSelect={id => select(field, id)} onBlur={controlField.onBlur} disabled={disabled}
-                    error={touchedFields[field] ? errors[field]?.message : undefined} />} />)}
+                    error={errors[field]} />} />)}
               <div>
                 <Controller name="plate" control={control} render={({ field }) =>
                   <Field label={copy.plate} {...field} autoComplete="off" aria-invalid={!!errors.plate}
                     onChange={event => field.onChange(formatPlate(event.target.value))} />} />
-                {errors.plate && <p className="order-error">{errors.plate.message}</p>}
+                {errors.plate && <p className="order-error">{errors.plate}</p>}
               </div>
             </div>
           </div>
           <div className="order-checklist">
-            <OrderChecklist choices={choices} items={items} add={add} loading={loadingChoices} unavailable={catalogError}
+            <OrderChecklist choices={choices} items={items} add={add} loading={loadingChoices} unavailable={catalogError} showErrors={attempted}
               change={line => setItems(previous => previous.map(item => sameChoice(line, item) ? line : item))}
               remove={line => setItems(previous => previous.filter(item => !sameChoice(line, item)))} />
             {!loadingChoices && !catalogError && !choices.some(choice => choice.source === 'service') &&
@@ -162,10 +193,11 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
                 if (isDirty || items.length) { setServicesExit(true); setConfirmClose(true) }
                 else onServices()
               }}>{copy.openServices}</Button></div>}
+            {summary.length>0 && <p className="order-error order-summary" role="alert">{summary.join(' ')}</p>}
             {saveError && <p className="order-error" role="alert">{saveError}</p>}
             <div className="order-totals">
               <OrderAmount total={total} />
-              <Button type="submit" disabled={!complete || isSubmitting}>{isSubmitting ? copy.saving : copy.create}</Button>
+              <Button type="submit" disabled={isSubmitting}>{isSubmitting ? copy.saving : copy.create}</Button>
             </div>
           </div>
         </fieldset>

@@ -45,7 +45,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
   function add(choice: Choice) {
     setItems(previous => previous?.some(line=>same(line,choice))
       ? previous.map(line=>same(line,choice) ? {...line,quantity:Math.min(Number.MAX_SAFE_INTEGER,line.quantity+1)} : line)
-      : [...(previous ?? []),{...choice,quantity:1,priceText:formatMoneyNumber(choice.defaultPrice),completed:false}])
+      : [...(previous ?? []),{...choice,quantity:1,priceText:choice.source==='custom'?'':formatMoneyNumber(choice.defaultPrice),completed:false}])
   }
   async function save(status: Status) {
     if (!items || total === null || busy.current) return
@@ -56,6 +56,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
     try {
       await orders.update({ id:order.id,note,status,items:items.map(line=>({
         itemId:line.itemId,source:line.source,id:line.id,quantity:line.quantity,
+        name:line.source==='custom'?line.name:undefined,
         purchaseStatus:line.purchaseStatus, price:parseMoney(line.priceText)!,completed:line.completed,
       })) })
       onSaved()

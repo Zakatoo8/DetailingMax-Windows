@@ -8,9 +8,11 @@ export interface PickerOption {
   name: string
   aliases?: readonly string[]
   detail?: string
+  group?: string
+  tone?: 'stock' | 'special'
 }
 
-export function CatalogPicker({ label, options, value, onSelect, onBlur, disabled, error, autoOpen = false }: {
+export function CatalogPicker({ label, options, value, onSelect, onBlur, disabled, error, autoOpen = false, prepareOptions, placeholder }: {
   label: string
   options: readonly PickerOption[]
   value: string
@@ -19,13 +21,15 @@ export function CatalogPicker({ label, options, value, onSelect, onBlur, disable
   disabled?: boolean
   autoOpen?: boolean
   error?: string
+  placeholder?: string
+  prepareOptions?: (query: string) => PickerOption[]
 }) {
   const id = useId()
   const scroller = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(autoOpen)
   const [active, setActive] = useState(0)
-  const filtered = searchCatalog(options, query)
+  const filtered = prepareOptions ? prepareOptions(query) : searchCatalog(options, query)
   const current = Math.min(active, filtered.length - 1)
   const selected = options.find(option => option.id === value)
   const virtual = useVirtualizer({
@@ -56,17 +60,19 @@ export function CatalogPicker({ label, options, value, onSelect, onBlur, disable
     }
   }
   function option(entry: PickerOption, index: number, start?: number) {
-    return <div key={entry.id} id={id + '-option-' + index} role="option" aria-selected={index === current}
+    return <div key={entry.id}>
+      {entry.group && <div className="order-option-heading" aria-hidden="true">{entry.group}</div>}
+      <div id={id + '-option-' + index} role="option" aria-selected={index === current}
       className="order-option" style={start === undefined ? undefined : { position: 'absolute', width: '100%', top: start, height: 36 }}
       onPointerMove={() => setActive(index)}
       onMouseDown={event => event.preventDefault()} onClick={() => choose(entry)}>
-      {entry.name}{entry.detail && <small>{entry.detail}</small>}
-    </div>
+      {entry.name}{entry.detail && <small data-tone={entry.tone}>{entry.detail}</small>}
+    </div></div>
   }
   return <div className="order-picker">
     <label className="field" data-disabled={!!disabled}>
-      <span>{label}</span>
-      <input role="combobox" aria-expanded={open && !disabled} aria-controls={id} aria-autocomplete="list"
+      {!placeholder && <span>{label}</span>}
+      <input role="combobox" aria-label={placeholder ? label : undefined} placeholder={placeholder} aria-expanded={open && !disabled} aria-controls={id} aria-autocomplete="list"
         aria-activedescendant={open && current >= 0 ? id + '-option-' + current : undefined}
         aria-invalid={!!error} disabled={disabled} autoComplete="off" autoFocus={autoOpen}
         value={open ? query : selected?.name ?? ''}

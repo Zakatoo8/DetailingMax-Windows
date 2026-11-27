@@ -11,6 +11,7 @@ pub(crate) enum Source {
     Service,
     Stock,
     Special,
+    Custom,
 }
 
 #[derive(Deserialize)]
@@ -18,6 +19,7 @@ pub(crate) enum Source {
 pub(crate) struct Line {
     pub(crate) source: Source,
     pub(crate) id: i64,
+    pub(crate) name: Option<String>,
     pub(crate) quantity: i64,
     pub(crate) price: i64,
     pub(crate) completed: bool,
@@ -29,6 +31,7 @@ impl Source {
             Self::Service => "service",
             Self::Stock => "stock",
             Self::Special => "special",
+            Self::Custom => "custom",
         }
     }
 }
@@ -162,7 +165,22 @@ pub(crate) fn insert_line(
     order_id: i64,
     line: Line,
 ) -> Result<(), SaveError> {
+    if matches!(line.source, Source::Custom) {
+        let name = line.name.as_deref().unwrap_or("").trim();
+        if name.is_empty() || name.chars().count() > 160 {
+            return Err(SaveError::Invalid(
+                "Введите название своей позиции, до 160 символов.",
+            ));
+        }
+        tx.execute(
+            "INSERT INTO order_items (order_id,kind,name,default_price,price,quantity,completed)
+            VALUES(?1,'custom',?2,?3,?3,?4,?5)",
+            params![order_id, name, line.price, line.quantity, line.completed],
+        )?;
+        return Ok(());
+    }
     let (query, kind, service_id, product_id, special_id, status) = match line.source {
+        Source::Custom => unreachable!(),
         Source::Service => (
             "SELECT name, default_price FROM services WHERE id=?1 AND archived=0",
             "service",
@@ -244,6 +262,7 @@ mod tests {
             plate: "Н016КМ164".into(),
             items: vec![Line {
                 source: Source::Stock,
+                name: None,
                 id: 1,
                 quantity: 3,
                 price: 100_00,
@@ -300,6 +319,7 @@ mod tests {
         let mut order = input();
         order.items.push(Line {
             source: Source::Service,
+            name: None,
             id: 99,
             quantity: 1,
             price: 100,

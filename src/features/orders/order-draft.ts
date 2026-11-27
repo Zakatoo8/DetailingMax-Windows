@@ -7,16 +7,16 @@ import { ru } from '../../i18n/ru'
 const copy = ru.newOrder
 
 export const orderFields = z.object({
-  name: z.string().trim().refine(name => name.length > 0 && [...name].length <= 80, copy.invalidName),
+  name: z.string().trim().min(1, copy.requiredName).refine(name => [...name].length <= 80, copy.invalidName),
   phone: z.string().refine(isValidPhone, copy.invalidPhone),
-  brandId: z.string().min(1, copy.selectFromList),
-  modelId: z.string().min(1, copy.selectFromList),
-  generationId: z.string().min(1, copy.selectFromList),
+  brandId: z.string().min(1, copy.requiredBrand),
+  modelId: z.string().min(1, copy.requiredModel),
+  generationId: z.string().min(1, copy.requiredGeneration),
   plate: z.string().refine(isValidPlate, copy.invalidPlate),
 })
 
 export type OrderFields = z.infer<typeof orderFields>
-export type Source = 'service' | 'stock' | 'special'
+export type Source = 'service' | 'stock' | 'special' | 'custom'
 export type Choice = {
   source: Source
   id: number

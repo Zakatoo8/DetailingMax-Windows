@@ -4,7 +4,7 @@ use serde::Deserialize;
 const INITIAL_SCHEMA: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const DOMAIN_SCHEMA: &str = include_str!("migrations/002_domain.sql");
 const CATALOG: &str = include_str!("../../src/lib/vehicle-catalog.json");
-pub(crate) const LATEST: u32 = 3;
+pub(crate) const LATEST: u32 = 4;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -46,6 +46,7 @@ pub fn migrate(db: &mut Connection) -> Result<(), MigrationError> {
             1 => tx.execute_batch(INITIAL_SCHEMA)?,
             2 => tx.execute_batch(DOMAIN_SCHEMA)?,
             3 => install_catalog(&tx)?,
+            4 => tx.execute_batch(include_str!("migrations/004_custom_order_items.sql"))?,
             _ => unreachable!(),
         }
         tx.pragma_update(None, "user_version", next)?;
@@ -153,6 +154,38 @@ mod tests {
                 .unwrap();
             assert_eq!(value, expected);
         }
+    }
+
+    #[test]
+    fn upgrade_v3_preserves_existing_order_items_and_links() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        db.execute_batch(INITIAL_SCHEMA).unwrap();
+        db.execute_batch(DOMAIN_SCHEMA).unwrap();
+        let tx = db.transaction().unwrap();
+        install_catalog(&tx).unwrap();
+        tx.execute_batch("INSERT INTO clients(name,phone) VALUES('Клиент','+79000000000');
+            INSERT INTO vehicles(client_id,generation_id,plate) VALUES(1,'lada/2114/I-2001','А111АА77');
+            INSERT INTO orders(client_id,vehicle_id) VALUES(1,1);
+            INSERT INTO services(name,default_price) VALUES('Работа',100);
+            INSERT INTO order_items(id,order_id,kind,service_id,name,default_price,price,quantity,completed)
+              VALUES(59,1,'service',1,'Работа',100,150,2,1);
+            PRAGMA user_version=3;").unwrap();
+        tx.commit().unwrap();
+        migrate(&mut db).unwrap();
+        let row: (i64, i64, i64, i64, i64) = db
+            .query_row(
+                "SELECT id,service_id,price,quantity,completed FROM order_items",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (59, 1, 150, 2, 1));
+        assert!(!db
+            .prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .exists([])
+            .unwrap());
     }
 
     #[test]
