@@ -10,6 +10,7 @@ import '../features/inventory/inventory.css'
 import { Cars } from '../features/cars/Cars'
 import '../features/orders/order.css'
 import { Welcome } from '../features/welcome/Welcome'
+import { track } from '../lib/track'
 import { ru } from '../i18n/ru'
 import { useNavigation } from './navigation'
 
@@ -19,10 +20,12 @@ const OrderDetails = lazy(() => import('../features/cars/OrderDetails'))
 const Inventory = lazy(() => import('../features/inventory/Inventory').then(module => ({ default: module.Inventory })))
 const Settings = lazy(() => import('../features/settings/Settings').then(module => ({default:module.Settings})))
 const CommandSearch = lazy(() => import('../features/settings/CommandSearch').then(module => ({default:module.CommandSearch})))
+const DiagnosticsPanel = lazy(() => import('../features/settings/DiagnosticsPanel'))
 const NewOrder = lazy(() => import('../features/orders/NewOrder'))
 
 export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleTheme:()=>void}) {
   const [welcoming, setWelcoming] = useState(true)
+  const [diagnosticsOpen,setDiagnosticsOpen] = useState(false)
   const [searchOpen,setSearchOpen] = useState(false)
   const [searchTarget,setSearchTarget] = useState<SearchHit>()
   const [settingsVisit,setSettingsVisit] = useState(0)
@@ -43,10 +46,13 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
     void getSetting('startup_tab').then(tab=>{if(tabs.includes(tab as Tab))select(tab as Tab)},()=>{}).finally(()=>setWelcoming(false))
   }, [select])
   const reduced = useReducedMotion()
+  useEffect(() => { if (!welcoming) track('tab_'+active) },[active,welcoming])
   useEffect(() => {
     if (welcoming) return
     function onKey(event: KeyboardEvent) {
-      if (event.ctrlKey && event.code === 'KeyN') {
+      if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !document.querySelector('[role="dialog"]')) {
+        event.preventDefault();setDiagnosticsOpen(true)
+      } else if (event.ctrlKey && event.code === 'KeyN') {
         event.preventDefault()
         if (!document.querySelector('[role="dialog"]')) changeOrder(true)
       } else if(event.ctrlKey && event.code==='KeyK' && !document.querySelector('[role="dialog"]')) {
@@ -62,7 +68,7 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
       <main className="screen workspace">
         <div hidden={active !== 'cars'} className="h-full"><Cars revision={revision} newId={newId} /></div>
         {active === 'goods' && <Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined} /></Suspense>}
-        {active === 'settings' && <Suspense fallback={null}><Settings key={settingsVisit} {...settings} target={section} onTargetHandled={() => setSection(undefined)} /></Suspense>}
+        {active === 'settings' && <Suspense fallback={null}><Settings key={settingsVisit} {...settings} onDiagnostics={()=>setDiagnosticsOpen(true)} target={section} onTargetHandled={() => setSection(undefined)} /></Suspense>}
         {active === 'calendar' && <Suspense fallback={null}><Calendar onOrder={setDetail} /></Suspense>}
         {active === 'clients' && <Suspense fallback={null}><Clients targetId={searchTarget?.kind==='client'?searchTarget.id:undefined} onTargetHandled={()=>setSearchTarget(undefined)} revision={revision} onOrder={setDetail}
           onNew={draft=>{setPrefill(draft);changeOrder(true)}} /></Suspense>}
@@ -95,6 +101,7 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
         } else if(hit.kind==='service'){setSection('services');select('settings')}
         else select('goods')
       }} /></Suspense>}
+      {diagnosticsOpen&&<Suspense fallback={null}><DiagnosticsPanel onClose={()=>setDiagnosticsOpen(false)} /></Suspense>}
       {searchError&&<Toast>{searchError} <button onClick={()=>setSearchError('')}>{ru.close}</button></Toast>}
       {notice > 0 && <Toast>{ru.newOrder.created}</Toast>}
     </motion.div>}

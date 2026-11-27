@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '../lib/track'
 import type { Product, Service } from './records'
 
 type StockDraft = Omit<Product, 'id' | 'archived'> & { id?: number }

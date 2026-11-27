@@ -2,6 +2,7 @@ import { useEffect,useState } from 'react'
 import { open,save } from '@tauri-apps/plugin-dialog'
 import { Button,Modal,Toast,Toggle } from '../../components/ui'
 import { preferences } from '../../db/preferences'
+import { track } from '../../lib/track'
 import { ru } from '../../i18n/ru'
 import { useBackupStatus } from './use-backup-status'
 
@@ -64,12 +65,12 @@ export function BackupSettings(){
     {error&&<p className="order-error" role="alert">{error}</p>}
     <div className="settings-tile"><div><strong>{copy.last}</strong><small>{status?.last?formatter.format(new Date(status.last)):copy.none}</small>
       {status&&<small>{copy.actualFolder(status.actualDirectory)}</small>}</div>
-      <Button disabled={busy||!status} onClick={()=>void run(async()=>{await preferences.backupNow();setNotice(copy.checked)})}>{copy.now}</Button>
+      <Button disabled={busy||!status} onClick={()=>void run(async()=>{track('backup_now_submit');await preferences.backupNow();setNotice(copy.checked)})}>{copy.now}</Button>
     </div>
     <div className="settings-tile"><div><strong>{copy.manual}</strong><small>{copy.manualDetail}</small></div>
       <Button ghost disabled={busy} onClick={()=>void run(async()=>{
         const path=await save({defaultPath:'DetailingMax.sqlite3',filters:filter})
-        if(path){await preferences.backup(path);setNotice(copy.saved)}
+        if(path){track('backup_manual_submit');await preferences.backup(path);setNotice(copy.saved)}
       })}>{copy.manual}</Button>
     </div>
     <div className="settings-tile"><div><strong>{copy.restore}</strong><small>{copy.restoreDetail}</small></div>

@@ -7,6 +7,7 @@ mod auto_backups;
 mod backup;
 #[cfg(debug_assertions)]
 mod demo;
+mod diagnostics;
 mod inventory;
 mod migrations;
 mod new_order;
@@ -30,8 +31,14 @@ fn main() {
     tauri::Builder::default()
         .manage(settings::Settings::default())
         .manage(auto_backups::AutoBackups::default())
+        .manage(diagnostics::Diagnostics::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            if let Err(error) = diagnostics::initialize(app.handle()) {
+                eprintln!("Diagnostics: {error}");
+            }
+            let handle = app.handle().clone();
+            std::thread::spawn(move || diagnostics::load_preference(&handle));
             auto_backups::schedule(app.handle().clone());
             Ok(())
         })
@@ -85,6 +92,13 @@ fn main() {
             preferences::delete_catalog_entry,
             preferences::global_search,
             runtime_log::log_runtime_error,
+            diagnostics::track_diagnostic,
+            diagnostics::diagnostics_info,
+            diagnostics::set_diagnostics_detailed,
+            diagnostics::clear_diagnostics,
+            diagnostics::open_diagnostics_folder,
+            diagnostics::diagnostics_brief,
+            diagnostics::export_diagnostics,
             runtime_log::restart_app,
             settings::set_setting
         ])

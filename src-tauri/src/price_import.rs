@@ -312,7 +312,23 @@ pub async fn import_price_list(
         tauri::async_runtime::spawn_blocking(move || read_file(bytes, &filename, Some(&preferred)))
             .await
             .map_err(|_| "Не удалось прочитать файл.".to_owned())??;
-    run(app, move |db| apply(db, profile, rows)).await?
+    let result = run(app.clone(), move |db| apply(db, profile, rows)).await?;
+    if let Ok(report) = &result {
+        crate::diagnostics::event(
+            &app,
+            "INFO",
+            "price_import",
+            serde_json::json!({"added":report.added,"updated":report.updated,"removed":report.removed,"skipped":report.skipped.len()}),
+        );
+    } else {
+        crate::diagnostics::event(
+            &app,
+            "ERROR",
+            "price_import",
+            serde_json::json!({"success":false}),
+        );
+    }
+    result
 }
 
 #[cfg(test)]

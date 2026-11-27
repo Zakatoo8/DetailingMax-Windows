@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '../lib/track'
 import { normalizePlate } from '../lib/plate'
 import type { CatalogEntry, Vehicle } from './records'
 

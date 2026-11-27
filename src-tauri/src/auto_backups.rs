@@ -225,7 +225,18 @@ fn folders(selected: &Path, local: &Path) -> Result<(PathBuf, bool), Error> {
 }
 
 fn record(app: &AppHandle, event: &str) {
-    let _ = crate::runtime_log::record(app, event);
+    let status = match event {
+        "Автокопия: начато" => "started",
+        "Автокопия: сохранена" => "saved",
+        "Автокопия: без изменений" => "unchanged",
+        _ => "failed",
+    };
+    crate::diagnostics::event(
+        app,
+        if status == "failed" { "ERROR" } else { "INFO" },
+        "automatic_backup",
+        serde_json::json!({"status":status}),
+    );
 }
 
 fn process(app: &AppHandle, mode: Run) -> Result<(), Error> {

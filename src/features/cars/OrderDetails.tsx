@@ -3,6 +3,7 @@ import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
 import type { PurchaseStatus } from '../../db/inventory'
 import { orders, type OrderChanges, type OrderSummary } from '../../db/orders'
 import { ru } from '../../i18n/ru'
+import { track } from '../../lib/track'
 import { formatGeneration } from '../../lib/catalog'
 import { formatMoney, formatMoneyNumber, parseMoney } from '../../lib/money'
 import { formatPhone } from '../../lib/phone'
@@ -49,6 +50,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
   }
   async function save(status: Status) {
     if (!items || total === null || busy.current) return
+    track(status === order.status ? 'edit_order_submit' : 'order_status_'+status)
     busy.current = true
     setSaving(true)
     setError('')

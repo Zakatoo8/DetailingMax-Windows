@@ -44,13 +44,31 @@ pub(crate) fn with_db_mut<T>(
     if connection.is_none() {
         let path = data_dir(app)?;
         *connection = Some(open(&path).map_err(|e| {
+            crate::diagnostics::event(
+                app,
+                "ERROR",
+                "migration",
+                serde_json::json!({"success":false}),
+            );
             eprintln!("{e}");
             "Не удалось открыть базу данных.".to_owned()
         })?);
+        crate::diagnostics::event(
+            app,
+            "INFO",
+            "migration",
+            serde_json::json!({"success":true,"schema":crate::migrations::LATEST}),
+        );
     }
     operation(connection.as_mut().expect("initialized connection")).map_err(|e| {
         eprintln!("{e}");
-        let _ = crate::runtime_log::record(app, &e.to_string());
+        let code = e.sqlite_error().map(|failure| failure.extended_code);
+        crate::diagnostics::event(
+            app,
+            "ERROR",
+            "database_error",
+            serde_json::json!({"sqliteCode":code}),
+        );
         "Не удалось выполнить операцию с базой данных.".to_owned()
     })
 }

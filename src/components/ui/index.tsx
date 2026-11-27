@@ -2,7 +2,8 @@ import * as Dialog from '@radix-ui/react-dialog'
 import * as ToggleGroup from '@radix-ui/react-toggle-group'
 import { motion, useReducedMotion } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
-import { forwardRef, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { track } from '../../lib/track'
 import { normalizePlate } from '../../lib/plate'
 import { ru } from '../../i18n/ru'
 
@@ -38,6 +39,11 @@ export function Modal({ open, onChange, title, children, className, onEscapeKeyD
   className?: string
   onEscapeKeyDown?: ComponentProps<typeof Dialog.Content>['onEscapeKeyDown']
 }) {
+  useEffect(() => {
+    if (!open) return
+    track('dialog_open')
+    return () => track('dialog_close')
+  },[open])
   return <Dialog.Root open={open} onOpenChange={onChange}><Dialog.Portal>
     <Dialog.Overlay className="veil" />
     <Dialog.Content className={className ? 'modal ' + className : 'modal'} aria-describedby={undefined} onEscapeKeyDown={onEscapeKeyDown}

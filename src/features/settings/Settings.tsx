@@ -1,4 +1,4 @@
-import { useEffect,useState,type FormEvent } from 'react'
+import { useEffect,useRef,useState,type FormEvent } from 'react'
 import { Button,Field,Segmented,Toast,Toggle, type Tab } from '../../components/ui'
 import { getSetting,setSetting } from '../../db/settings'
 import { preferences } from '../../db/preferences'
@@ -16,8 +16,15 @@ const themes=['Системная','Светлая','Тёмная'] as const
 const themeValues:ThemePreference[]=['system','light','dark']
 const tabs:Record<Tab,string>={cars:'Автомобили',calendar:'Календарь',goods:'Товары',clients:'Клиенты',settings:'Настройки'}
 
-export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled}:SettingsProps&{target?:Section;onTargetHandled:()=>void}){
+export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled,onDiagnostics}:SettingsProps&{target?:Section;onTargetHandled:()=>void;onDiagnostics:()=>void}){
   const [section,setSection]=useState<Section>(target??'appearance')
+  const versionClicks=useRef({count:0,last:0})
+  function onVersionClick(){
+    const now=performance.now()
+    const count=now-versionClicks.current.last<650?versionClicks.current.count+1:1
+    versionClicks.current={count:count===5?0:count,last:now}
+    if(count===5)onDiagnostics()
+  }
   const [name,setName]=useState('')
   const [threshold,setThreshold]=useState('2')
   const [startup,setStartup]=useState('cars')
@@ -63,7 +70,7 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
         </>}
         {section==='services'&&<ServiceSettings/>}
         {section==='backup'&&<BackupSettings/>}
-        {section==='about'&&<div className="settings-tile"><div><strong>DetailingMax {info?.version}</strong><small>{info?.path}</small></div></div>}
+        {section==='about'&&<div className="settings-tile"><div><button type="button" onClick={onVersionClick}>{ru.diagnostics.versionTitle(info?.version??'')}</button><small>{info?.path}</small></div></div>}
       </div>
     </div>
     {toast&&<Toast>{toast}</Toast>}

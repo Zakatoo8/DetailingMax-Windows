@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '../lib/track'
 
 export interface AppointmentDraft {
   id?:number; startsAt:string; durationMinutes:number; name:string; phone:string; plate:string

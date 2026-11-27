@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '../lib/track'
 
 export function getSetting(key: string) {
   return invoke<string | null>('get_setting', { key })

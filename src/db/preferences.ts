@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '../lib/track'
 
 export type SearchHit={kind:'client'|'order'|'stock'|'special'|'service';id:number;name:string;detail:string}
 export interface BackupStatus {

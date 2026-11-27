@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '../lib/track'
 import { normalizePhone } from '../lib/phone'
 import type { Client } from './records'
 

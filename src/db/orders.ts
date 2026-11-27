@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '../lib/track'
 import type { PurchaseStatus } from './inventory'
 import type { Order } from './records'
 

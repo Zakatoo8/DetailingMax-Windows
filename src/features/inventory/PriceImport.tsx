@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Modal } from '../../components/ui'
 import { inventory, type ImportProfile, type ImportReport } from '../../db/inventory'
 
+import { track } from '../../lib/track'
 import { formatMoney, parseMoney } from '../../lib/money'
 
 function previewPrice(cell: string | undefined) {
@@ -46,7 +47,7 @@ export function PriceImport({ file, onClose, onImported }: { file:File;onClose:(
   async function apply(){
     if(!data||!profile||busy)return
     setBusy(true);setError('')
-    try{onImported(await inventory.import(file.name,data,profile))}
+    try{track('price_import_submit');onImported(await inventory.import(file.name,data,profile))}
     catch(error){setError(typeof error==='string'?error:'Не удалось загрузить прайс.')}
     finally{setBusy(false)}
   }

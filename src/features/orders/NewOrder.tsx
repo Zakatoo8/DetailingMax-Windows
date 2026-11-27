@@ -7,6 +7,7 @@ import { clients } from '../../db/clients'
 import { orders } from '../../db/orders'
 import type { ClientPrefill } from '../clients/Clients'
 import type { Client } from '../../db/records'
+import { track } from '../../lib/track'
 import { ru } from '../../i18n/ru'
 import { formatMoneyNumber, parseMoney } from '../../lib/money'
 import { formatPlate, normalizePlate } from '../../lib/plate'
@@ -135,7 +136,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
       onEscapeKeyDown={event => {
         if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"]')) event.preventDefault()
       }}>
-      <form ref={form} className="new-order-form" onSubmit={submit} noValidate>
+      <form ref={form} className="new-order-form" onSubmit={event=>{track('create_order_submit');void submit(event)}} noValidate>
         <fieldset className="order-columns" disabled={isSubmitting}>
           <div className="order-details">
             <h3>{copy.customer}</h3>
