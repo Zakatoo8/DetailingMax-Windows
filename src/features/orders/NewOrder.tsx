@@ -18,7 +18,7 @@ import { useCatalogOptions, useOrderChoices } from './use-order-catalog'
 const copy = ru.newOrder
 const initial: OrderFields = { name: '', phone: '', brandId: '', modelId: '', generationId: '', plate: '' }
 
-export default function NewOrder({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
+export default function NewOrder({ onClose, onCreated, onServices }: { onClose: () => void; onCreated: (id: number) => void; onServices: () => void }) {
   const { register, control, setValue, resetField, handleSubmit, formState } = useForm<OrderFields>({
     resolver: zodResolver(orderFields), defaultValues: initial, mode: 'onTouched',
   })
@@ -35,6 +35,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
   const [dismissedPhone, setDismissedPhone] = useState<string>()
   const [lookupError, setLookupError] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [servicesExit, setServicesExit] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
   const busy = useRef(false)
   const phone = draft.phone && isValidPhone(draft.phone) ? normalizePhone(draft.phone) : ''
@@ -71,6 +72,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
 
   function requestClose() {
     if (busy.current || isSubmitting) return
+    setServicesExit(false)
     if (isDirty || items.length) setConfirmClose(true)
     else onClose()
   }
@@ -143,6 +145,11 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
             <OrderChecklist choices={choices} items={items} add={add} loading={loadingChoices} unavailable={catalogError}
               change={line => setItems(previous => previous.map(item => sameChoice(line, item) ? line : item))}
               remove={line => setItems(previous => previous.filter(item => !sameChoice(line, item)))} />
+            {!loadingChoices && !catalogError && !choices.some(choice => choice.source === 'service') &&
+              <div className="order-muted">{copy.configureServices} <Button ghost onClick={() => {
+                if (isDirty || items.length) { setServicesExit(true); setConfirmClose(true) }
+                else onServices()
+              }}>{copy.openServices}</Button></div>}
             {saveError && <p className="order-error" role="alert">{saveError}</p>}
             <div className="order-totals">
               <OrderAmount total={total} />
@@ -156,7 +163,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
       <p>{copy.discardText}</p>
       <div className="order-actions">
         <Button ghost onClick={() => setConfirmClose(false)}>{copy.continueEditing}</Button>
-        <Button onClick={onClose}>{copy.discard}</Button>
+        <Button onClick={servicesExit ? onServices : onClose}>{copy.discard}</Button>
       </div>
     </Modal>}
   </>

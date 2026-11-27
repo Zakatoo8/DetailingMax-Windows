@@ -1,0 +1,59 @@
+import { useState, type FormEvent } from 'react'
+import { Modal, Button, Field } from '../../components/ui'
+import { inventory } from '../../db/inventory'
+import type { Product, Service } from '../../db/records'
+import { parseMoney } from '../../lib/money'
+import { editablePrice } from '../orders/order-draft'
+
+type Props = { onClose: () => void; onSaved: () => void } &
+  ({ kind: 'stock'; item?: Product; defaultThreshold: number } | { kind: 'service'; item?: Service })
+export function StockEditor(props: Props) {
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const stock = props.kind === 'stock' ? props.item : undefined
+  const service = props.kind === 'service' ? props.item : undefined
+  const isStock = props.kind === 'stock'
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = new FormData(event.currentTarget)
+    const value = (key: string) => String(form.get(key) ?? '').trim()
+    const name = value('name')
+    const category = value('category')
+    const price = parseMoney(value('price'))
+    const purchase = value('purchase') ? parseMoney(value('purchase')) : null
+    const quantity = Number(value('quantity'))
+    const low = Number(value('low'))
+    const duration = value('duration') ? Number(value('duration')) : null
+    if (!name || price === null || price < 0 || (value('purchase') && (purchase === null || purchase < 0))
+      || (isStock && (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(low) || low < 0))
+      || (duration !== null && (!Number.isSafeInteger(duration) || duration < 1))) {
+      setError('Проверьте название, цены и числовые поля.')
+      return
+    }
+    setBusy(true)
+    try {
+      if(isStock) await inventory.saveStock({id:stock?.id,name,category,stock:quantity,purchasePrice:purchase,salePrice:price,lowStockThreshold:low,note:value('note')})
+      else await inventory.saveService({id:service?.id,name,category,defaultPrice:price,description:value('note'),durationMinutes:duration})
+      props.onSaved()
+    } catch (error) { setError(typeof error === 'string' ? error : 'Не удалось сохранить.') }
+    finally { setBusy(false) }
+  }
+  return <Modal open title={props.item ? (isStock ? 'Редактировать товар' : 'Редактировать услугу') : (isStock ? 'Добавить товар' : 'Добавить услугу')}
+    className="inventory-modal" onChange={open=>{if(!open&&!busy)props.onClose()}}>
+    <form className="inventory-form" onSubmit={submit}>
+      <Field label="Название" name="name" required defaultValue={props.item?.name} />
+      <Field label="Категория" name="category" defaultValue={props.item?.category} />
+      <Field label={isStock ? 'Цена продажи, ₽' : 'Цена по умолчанию, ₽'} name="price" inputMode="decimal" required
+        defaultValue={props.item ? editablePrice(stock?.salePrice ?? service?.defaultPrice ?? 0) : ''} />
+      {isStock ? <>
+        <Field label="Цена закупки, ₽" name="purchase" inputMode="decimal" defaultValue={stock?.purchasePrice == null ? '' : editablePrice(stock.purchasePrice)} />
+        <Field label="Остаток" name="quantity" type="number" required step="1" defaultValue={stock?.stock ?? 0} />
+        <Field label="Порог «Мало»" name="low" type="number" required min="0" step="1" defaultValue={stock?.lowStockThreshold ?? props.defaultThreshold} />
+      </> : <Field label="Длительность, мин" name="duration" type="number" min="1" step="1" defaultValue={service?.durationMinutes ?? ''} />}
+      <label className="field"><span>{isStock ? 'Примечание' : 'Описание'}</span><textarea name="note" defaultValue={stock?.note ?? service?.description} /></label>
+      {error && <p role="alert" className="order-error">{error}</p>}
+      <Button type="submit" disabled={busy}>Сохранить</Button>
+    </form>
+  </Modal>
+}

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { PurchaseStatus } from './inventory'
 import type { Order } from './records'
 
 export interface CreateOrderInput {
@@ -30,14 +31,14 @@ export interface OrderChanges {
   newValue: string | null
 }
 interface Details {
-  items: Array<Omit<DraftItem, 'id'> & { id: number; sourceId: number; name: string; defaultPrice: number; stock: number | null }>
+  items: Array<Omit<DraftItem, 'id'> & { id: number; sourceId: number; name: string; defaultPrice: number; stock: number | null; purchaseStatus: PurchaseStatus | null }>
   changes: OrderChanges[]
 }
 interface Edit {
   id: number
   note: string
   status: OrderSummary['status']
-  items: Array<DraftItem & { itemId?: number }>
+  items: Array<DraftItem & { itemId?: number; purchaseStatus?: PurchaseStatus }>
 }
 export const orders = {
   summaries: () => invoke<OrderSummary[]>('list_order_summaries'),

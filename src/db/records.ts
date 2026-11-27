@@ -53,6 +53,7 @@ export interface SpecialOrderProduct {
   category: string
   price: number
   availability: string
+  updatedAt: string
 }
 
 export interface CatalogEntry {

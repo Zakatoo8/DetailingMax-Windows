@@ -2,9 +2,11 @@
 
 #[cfg(debug_assertions)]
 mod demo;
+mod inventory;
 mod migrations;
 mod new_order;
 mod order_workspace;
+mod price_import;
 mod repositories;
 mod settings;
 
@@ -37,6 +39,15 @@ fn main() {
             repositories::list_services,
             repositories::list_products,
             repositories::list_special_order_products,
+            inventory::save_stock_product,
+            inventory::adjust_stock,
+            inventory::delete_stock_product,
+            inventory::save_service,
+            inventory::archive_service,
+            inventory::list_purchases,
+            inventory::set_purchase_status,
+            price_import::preview_price_list,
+            price_import::import_price_list,
             settings::set_setting
         ])
         .run(context)

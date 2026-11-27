@@ -7,6 +7,8 @@ import { Welcome } from '../features/welcome/Welcome'
 import { ru } from '../i18n/ru'
 import { useNavigation } from './navigation'
 
+const Inventory = lazy(() => import('../features/inventory/Inventory').then(module => ({ default: module.Inventory })))
+const ServiceSettings = lazy(() => import('../features/inventory/Inventory').then(module => ({ default: module.ServiceSettings })))
 const NewOrder = lazy(() => import('../features/orders/NewOrder'))
 
 export function Workspace() {
@@ -38,13 +40,15 @@ export function Workspace() {
       transition={{ duration: reduced ? .15 : .9 }}>
       <main className="screen workspace">
         <div hidden={active !== 'cars'} className="h-full"><Cars revision={revision} newId={newId} accept={() => changeOrder(true)} /></div>
-        {active !== 'cars' && <>
+        {active === 'goods' && <Suspense fallback={null}><Inventory /></Suspense>}
+        {active === 'settings' && <><h1>{ru.settings}</h1><Suspense fallback={null}><ServiceSettings /></Suspense></>}
+        {active !== 'cars' && active !== 'goods' && active !== 'settings' && <>
           <h1>{ru.headings[active]}</h1>
           <div className="empty-state">{ru.empty[active]}</div>
         </>}
       </main>
       <Dock active={active} onChange={select} onAdd={() => changeOrder(true)} animated />
-      {orderOpen && <Suspense fallback={null}><NewOrder onClose={() => changeOrder(false)} onCreated={id => {
+      {orderOpen && <Suspense fallback={null}><NewOrder onServices={() => { changeOrder(false); select('settings') }} onClose={() => changeOrder(false)} onCreated={id => {
         setNewId(id)
         changeOrder(false)
         select('cars')

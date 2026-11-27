@@ -38,6 +38,7 @@ struct Item {
     quantity: i64,
     completed: bool,
     stock: Option<i64>,
+    purchase_status: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -62,6 +63,7 @@ pub struct Details {
 #[serde(rename_all = "camelCase")]
 struct EditedLine {
     item_id: Option<i64>,
+    purchase_status: Option<String>,
     #[serde(flatten)]
     line: Line,
 }
@@ -118,6 +120,7 @@ fn read_item(r: &Row<'_>) -> rusqlite::Result<Item> {
         quantity: r.get(6)?,
         completed: r.get(7)?,
         stock: r.get(8)?,
+        purchase_status: r.get(9)?,
     })
 }
 
@@ -126,7 +129,7 @@ fn items(db: &Connection, id: i64) -> rusqlite::Result<Vec<Item>> {
         "SELECT i.id, CASE WHEN i.service_id IS NOT NULL THEN 'service'
                 WHEN i.product_id IS NOT NULL THEN 'stock' ELSE 'special' END,
                 coalesce(i.service_id,i.product_id,i.special_order_product_id),
-                i.name,i.default_price,i.price,i.quantity,i.completed,p.stock
+                i.name,i.default_price,i.price,i.quantity,i.completed,p.stock,i.purchase_status
          FROM order_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.order_id=?1 ORDER BY i.id",
     )?;
     let rows = statement.query_map([id], read_item)?;
@@ -231,6 +234,13 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
         .collect();
     for item in edit.items {
         let line = item.line;
+        if let Some(status) = &item.purchase_status {
+            if line.source.key() != "special"
+                || !matches!(status.as_str(), "needed" | "ordered" | "received")
+            {
+                return Err(SaveError::Invalid("Проверьте статус закупки."));
+            }
+        }
         if let Some(id) = item.item_id {
             let before = history.remove(&id).ok_or(SaveError::Invalid(
                 "Позиция изменена. Откройте карточку заново.",
@@ -252,8 +262,8 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
                 )?;
             }
             tx.execute(
-                "UPDATE order_items SET price=?1,quantity=?2,completed=?3 WHERE id=?4",
-                params![line.price, line.quantity, line.completed, id],
+                "UPDATE order_items SET price=?1,quantity=?2,completed=?3,purchase_status=coalesce(?5,purchase_status) WHERE id=?4",
+                params![line.price, line.quantity, line.completed, id,item.purchase_status],
             )?;
         } else {
             insert_line(&tx, edit.id, line)?;
@@ -313,6 +323,7 @@ mod tests {
                 status: "ready".into(),
                 items: vec![EditedLine {
                     item_id: Some(1),
+                    purchase_status: None,
                     line: Line {
                         source: Source::Stock,
                         id: 1,

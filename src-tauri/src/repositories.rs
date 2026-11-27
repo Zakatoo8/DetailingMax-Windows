@@ -93,6 +93,7 @@ record!(SpecialOrderProduct,
     category: String,
     price: i64,
     availability: String,
+    updated_at: String,
 );
 
 #[derive(Serialize)]
@@ -189,7 +190,7 @@ pub async fn list_products(app: AppHandle) -> Result<Vec<Product>, String> {
 pub async fn list_special_order_products(
     app: AppHandle,
 ) -> Result<Vec<SpecialOrderProduct>, String> {
-    read_db(app, |db| query(db, "SELECT id, sku, name, category, price, availability FROM special_order_products WHERE available = 1 ORDER BY id", [], SpecialOrderProduct::read)).await
+    read_db(app, |db| query(db, "SELECT id, sku, name, category, price, availability, updated_at FROM special_order_products WHERE available = 1 ORDER BY id", [], SpecialOrderProduct::read)).await
 }
 
 #[tauri::command]

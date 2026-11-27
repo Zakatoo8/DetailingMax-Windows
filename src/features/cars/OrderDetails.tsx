@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
+import type { PurchaseStatus } from '../../db/inventory'
 import { orders, type OrderChanges, type OrderSummary } from '../../db/orders'
 import { ru } from '../../i18n/ru'
 import { formatGeneration } from '../../lib/catalog'
@@ -9,7 +10,7 @@ import { OrderAmount, OrderChecklist } from '../orders/OrderChecklist'
 import { editablePrice, orderTotal, type Choice, type Line } from '../orders/order-draft'
 import { useOrderChoices } from '../orders/use-order-catalog'
 
-type DetailLine = Line & { itemId?: number }
+type DetailLine = Line & { itemId?: number; purchaseStatus?: PurchaseStatus }
 type Status = OrderSummary['status']
 const copy = ru.carsScreen
 const badge = { in_progress: 0, ready: 1, archived: 2 } as const
@@ -32,6 +33,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
       setItems(result.items.map(item => ({
         itemId:item.id, id:item.sourceId, source:item.source, name:item.name, defaultPrice:item.defaultPrice,
         quantity:item.quantity, completed:item.completed, priceText:editablePrice(item.price),
+        purchaseStatus:item.purchaseStatus ?? undefined,
         stock:item.stock === null ? undefined : item.stock+item.quantity,
       })))
       setChanges(result.changes)
@@ -54,7 +56,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
     try {
       await orders.update({ id:order.id,note,status,items:items.map(line=>({
         itemId:line.itemId,source:line.source,id:line.id,quantity:line.quantity,
-        price:parseMoney(line.priceText)!,completed:line.completed,
+        purchaseStatus:line.purchaseStatus, price:parseMoney(line.priceText)!,completed:line.completed,
       })) })
       onSaved()
     } catch (error) {
@@ -96,6 +98,13 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
             <OrderChecklist choices={choices} items={items} add={add} unavailable={catalogError} loading={loadingChoices}
               change={line=>setItems(previous=>previous?.map(item=>same(item,line)?{...item,...line}:item))}
               remove={line=>setItems(previous=>previous?.filter(item=>!same(item,line)))} />
+            {items.filter(item=>item.purchaseStatus).map(item=><label className="inventory-controls" key={item.itemId}>
+              <span>Закупка · {item.name}</span>
+              <select value={item.purchaseStatus} onChange={event=>{
+                const status=event.target.value as PurchaseStatus
+                setItems(previous=>previous?.map(line=>line.itemId===item.itemId?{...line,purchaseStatus:status}:line))
+              }}><option value="needed">Нужно заказать</option><option value="ordered">Заказан</option><option value="received">Получен</option></select>
+            </label>)}
             <p className="order-muted">{copy.progress(items.filter(item=>item.completed).length,items.length)}</p>
           </>}
           {!items && !error && <div className="car-skeleton" aria-busy="true" />}
