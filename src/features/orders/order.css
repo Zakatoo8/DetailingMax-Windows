@@ -27,7 +27,7 @@
 .order-quantity button,.order-remove { display:grid;place-items:center;width:24px;height:24px;border-radius:6px; }
 .order-quantity button:hover,.order-remove:hover { background:var(--s2); }
 .order-price { display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-left:auto;min-width:0;font-size:13px;white-space:nowrap; }
-.order-price input { width:85px;min-width:0;padding:2px 4px;text-align:right;border-radius:5px;background:var(--bg);border:1px solid var(--b);font-weight:700; }
+.order-price input { width:102px;min-width:0;padding:2px 4px;text-align:right;border-radius:5px;background:var(--bg);border:1px solid var(--b);font-weight:700; }
 .order-price s { color:var(--muted-ink);font-size:11px; }
 .order-warning,.order-error { margin:0 0 5px;font-size:12px;color:var(--warn-ink); }
 .order-customer-match { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;margin-bottom:8px;border:1px solid var(--b);border-radius:10px;background:var(--s);font-size:12px; }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { animate, useReducedMotion } from 'motion/react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { Badge, Button } from '../../components/ui'
+import { groupPriceInput } from '../../components/ui/price-input'
 import { ru } from '../../i18n/ru'
 import { formatMoney, parseMoney } from '../../lib/money'
 import { CatalogPicker } from './CatalogPicker'
@@ -76,7 +77,7 @@ function ChecklistLine({ line, change, remove }: {
         {!invalid && price !== line.defaultPrice && <s>{formatMoney(line.defaultPrice)}</s>}
         <input type="text" inputMode="decimal" aria-label={copy.price(line.name)} aria-invalid={touched && invalid}
           value={line.priceText} onBlur={() => setTouched(true)}
-          onChange={event => change({ ...line, priceText: event.target.value })} /><span>₽</span>
+          onChange={event => change({ ...line, priceText: groupPriceInput(event.currentTarget) })} /><span>₽</span>
       </div>
       <button type="button" className="order-remove" aria-label={copy.remove(line.name)} onClick={() => remove(line)}>
         <Trash2 size={16} strokeWidth={1.5} />

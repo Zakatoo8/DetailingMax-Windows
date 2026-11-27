@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { catalogKeys, formatGeneration, searchCatalog, vehicleCatalog } from './catalog'
-import { formatMoney, parseMoney } from './money'
+import { formatMoney, formatMoneyInput, formatMoneyNumber, parseMoney } from './money'
 import { editPhone, formatPhone, isValidPhone, normalizePhone } from './phone'
 import { formatPlate, isValidPlate, normalizePlate } from './plate'
 
@@ -61,6 +61,13 @@ describe('money in integer kopecks', () => {
   )
   it.each(['', '65 00', '1,001', 'foo', '1e3', '90071992547409.92'])('rejects %s', value => {
     expect(parseMoney(value)).toBeNull()
+  })
+  it('groups digits in editable prices and preserves a partial fraction', () => {
+    expect(formatMoneyNumber(1200000)).toBe('12\u00a0000')
+    expect(formatMoneyNumber(1200050)).toBe('12\u00a0000,50')
+    expect(formatMoneyInput('12000.')).toBe('12\u00a0000,')
+    expect(formatMoneyInput('1 2000.50')).toBe('12\u00a0000,50')
+    expect(parseMoney(formatMoneyInput('12000,50'))).toBe(1200050)
   })
   it('formats with non-breaking spaces and exact fractions', () => {
     expect(formatMoney(12790000)).toBe('127\u00a0900\u00a0₽')

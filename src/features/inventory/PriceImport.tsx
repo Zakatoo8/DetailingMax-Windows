@@ -2,6 +2,14 @@ import { useEffect, useState } from 'react'
 import { Button, Modal } from '../../components/ui'
 import { inventory, type ImportProfile, type ImportReport } from '../../db/inventory'
 
+import { formatMoney, parseMoney } from '../../lib/money'
+
+function previewPrice(cell: string | undefined) {
+  if (!cell) return cell
+  const amount = parseMoney(cell.replace(/\s*(?:₽|руб\.?)\s*$/i, ''))
+  return amount !== null && amount >= 0 ? formatMoney(amount) : cell
+}
+
 const fields = [['name','Название'],['sku','Артикул'],['price','Цена'],['availability','Наличие или срок'],['category','Категория']] as const
 
 export function PriceImport({ file, onClose, onImported }: { file:File;onClose:()=>void;onImported:(result:ImportReport)=>void }) {
@@ -56,7 +64,7 @@ export function PriceImport({ file, onClose, onImported }: { file:File;onClose:(
             {preview.headers.map((header,index)=><option key={index} value={index}>{header || 'Столбец '+(index+1)}</option>)}
           </select></label>)}</div>
         <div className="inventory-preview"><table><thead><tr>{preview.headers.map((cell,i)=><th key={i}>{cell}</th>)}</tr></thead>
-          <tbody>{preview.rows.map((line,i)=><tr key={i}>{preview.headers.map((_,j)=><td key={j}>{line[j]}</td>)}</tr>)}</tbody></table></div>
+          <tbody>{preview.rows.map((line,i)=><tr key={i}>{preview.headers.map((_,j)=><td key={j}>{j === profile.mapping.price ? previewPrice(line[j]) : line[j]}</td>)}</tr>)}</tbody></table></div>
         <p className="order-muted">Позиции, отсутствующие в новом прайсе, станут недоступны для новых заказов.</p>
         <Button onClick={()=>void apply()} disabled={profile.mapping.name===null||profile.mapping.price===null || Number(row)!==profile.header+1}>Импортировать</Button>
       </fieldset>}

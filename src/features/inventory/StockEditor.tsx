@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Modal, Button, Field } from '../../components/ui'
 import { inventory } from '../../db/inventory'
 import type { Product, Service } from '../../db/records'
-import { parseMoney } from '../../lib/money'
-import { editablePrice } from '../orders/order-draft'
+import { formatMoneyNumber, parseMoney } from '../../lib/money'
+import { groupPriceInput } from '../../components/ui/price-input'
 
 type Props = { onClose: () => void; onSaved: () => void } &
   ({ kind: 'stock'; item?: Product; defaultThreshold: number } | { kind: 'service'; item?: Service })
@@ -44,10 +44,10 @@ export function StockEditor(props: Props) {
     <form className="inventory-form" onSubmit={submit}>
       <Field label="Название" name="name" required defaultValue={props.item?.name} />
       <Field label="Категория" name="category" defaultValue={props.item?.category} />
-      <Field label={isStock ? 'Цена продажи, ₽' : 'Цена по умолчанию, ₽'} name="price" inputMode="decimal" required
-        defaultValue={props.item ? editablePrice(stock?.salePrice ?? service?.defaultPrice ?? 0) : ''} />
+      <Field label={isStock ? 'Цена продажи, ₽' : 'Цена по умолчанию, ₽'} name="price" inputMode="decimal" onChange={event => groupPriceInput(event.currentTarget)} required
+        defaultValue={props.item ? formatMoneyNumber(stock?.salePrice ?? service?.defaultPrice ?? 0) : ''} />
       {isStock ? <>
-        <Field label="Цена закупки, ₽" name="purchase" inputMode="decimal" defaultValue={stock?.purchasePrice == null ? '' : editablePrice(stock.purchasePrice)} />
+        <Field label="Цена закупки, ₽" name="purchase" inputMode="decimal" onChange={event => groupPriceInput(event.currentTarget)} defaultValue={stock?.purchasePrice == null ? '' : formatMoneyNumber(stock.purchasePrice)} />
         <Field label="Остаток" name="quantity" type="number" required step="1" defaultValue={stock?.stock ?? 0} />
         <Field label="Порог «Мало»" name="low" type="number" required min="0" step="1" defaultValue={stock?.lowStockThreshold ?? props.defaultThreshold} />
       </> : <Field label="Длительность, мин" name="duration" type="number" min="1" step="1" defaultValue={service?.durationMinutes ?? ''} />}

@@ -4,10 +4,10 @@ import type { PurchaseStatus } from '../../db/inventory'
 import { orders, type OrderChanges, type OrderSummary } from '../../db/orders'
 import { ru } from '../../i18n/ru'
 import { formatGeneration } from '../../lib/catalog'
-import { formatMoney, parseMoney } from '../../lib/money'
+import { formatMoney, formatMoneyNumber, parseMoney } from '../../lib/money'
 import { formatPhone } from '../../lib/phone'
 import { OrderAmount, OrderChecklist } from '../orders/OrderChecklist'
-import { editablePrice, orderTotal, type Choice, type Line } from '../orders/order-draft'
+import { orderTotal, type Choice, type Line } from '../orders/order-draft'
 import { useOrderChoices } from '../orders/use-order-catalog'
 
 type DetailLine = Line & { itemId?: number; purchaseStatus?: PurchaseStatus }
@@ -32,7 +32,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
       if (!alive) return
       setItems(result.items.map(item => ({
         itemId:item.id, id:item.sourceId, source:item.source, name:item.name, defaultPrice:item.defaultPrice,
-        quantity:item.quantity, completed:item.completed, priceText:editablePrice(item.price),
+        quantity:item.quantity, completed:item.completed, priceText:formatMoneyNumber(item.price),
         purchaseStatus:item.purchaseStatus ?? undefined,
         stock:item.stock === null ? undefined : item.stock+item.quantity,
       })))
@@ -45,7 +45,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
   function add(choice: Choice) {
     setItems(previous => previous?.some(line=>same(line,choice))
       ? previous.map(line=>same(line,choice) ? {...line,quantity:Math.min(Number.MAX_SAFE_INTEGER,line.quantity+1)} : line)
-      : [...(previous ?? []),{...choice,quantity:1,priceText:editablePrice(choice.defaultPrice),completed:false}])
+      : [...(previous ?? []),{...choice,quantity:1,priceText:formatMoneyNumber(choice.defaultPrice),completed:false}])
   }
   async function save(status: Status) {
     if (!items || total === null || busy.current) return

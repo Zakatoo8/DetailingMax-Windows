@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogSelection, editablePrice, orderFields, orderTotal, type Line } from './order-draft'
+import { catalogSelection, orderFields, orderTotal, type Line } from './order-draft'
 
 const valid = {
   name: ' Филиппов Роман ', phone: '+7 (905) 030-65-52', brandId: 'lada',
@@ -27,7 +27,6 @@ describe('new order draft', () => {
   })
 
   it('uses quantity and the actual line price in kopecks', () => {
-    expect(editablePrice(120050)).toBe('1200,50')
     expect(orderTotal([line, { ...line, quantity: 3, priceText: '60 000,50' }])).toBe(19_200_150)
     expect(orderTotal([{ ...line, priceText: '-1' }])).toBeNull()
     expect(orderTotal([{ ...line, priceText: '12,345' }])).toBeNull()

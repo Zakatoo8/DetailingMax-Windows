@@ -8,12 +8,12 @@ import { orders } from '../../db/orders'
 import type { ClientPrefill } from '../clients/Clients'
 import type { Client } from '../../db/records'
 import { ru } from '../../i18n/ru'
-import { parseMoney } from '../../lib/money'
+import { formatMoneyNumber, parseMoney } from '../../lib/money'
 import { formatPlate, normalizePlate } from '../../lib/plate'
 import { editPhone, formatPhone, isValidPhone, normalizePhone, type PhoneEdit } from '../../lib/phone'
 import { CatalogPicker } from './CatalogPicker'
 import { OrderAmount, OrderChecklist } from './OrderChecklist'
-import { catalogSelection, editablePrice, orderFields, orderTotal, type Choice, type Line, type OrderFields } from './order-draft'
+import { catalogSelection, orderFields, orderTotal, type Choice, type Line, type OrderFields } from './order-draft'
 import { useCatalogOptions, useOrderChoices } from './use-order-catalog'
 
 const copy = ru.newOrder
@@ -58,7 +58,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
   function add(choice: Choice) {
     setItems(previous => previous.some(line => sameChoice(line, choice))
       ? previous.map(line => sameChoice(line, choice) ? { ...line, quantity: Math.min(Number.MAX_SAFE_INTEGER, line.quantity + 1) } : line)
-      : [...previous, { ...choice, priceText: editablePrice(choice.defaultPrice), quantity: 1, completed: false }])
+      : [...previous, { ...choice, priceText: formatMoneyNumber(choice.defaultPrice), quantity: 1, completed: false }])
   }
 
   function select(field: 'brandId' | 'modelId' | 'generationId', id: string) {

@@ -44,9 +44,3 @@ export function orderTotal(items: readonly Line[]): number | null {
   }
   return total
 }
-
-export function editablePrice(kopecks: number) {
-  const amount = BigInt(kopecks)
-  const rest = amount % 100n
-  return (amount / 100n).toString() + (rest ? ',' + rest.toString().padStart(2, '0') : '')
-}
