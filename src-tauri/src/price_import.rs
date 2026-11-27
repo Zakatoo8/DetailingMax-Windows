@@ -35,7 +35,7 @@ pub struct Report {
     skipped: Vec<String>,
 }
 
-fn read_file(
+pub(crate) fn read_file(
     bytes: Vec<u8>,
     filename: &str,
     sheet: Option<&str>,
@@ -117,7 +117,7 @@ fn auto(headers: &[String]) -> Mapping {
         category: find(&["категория", "группа", "category"]),
     }
 }
-fn parse_price(value: &str) -> Option<i64> {
+pub(crate) fn parse_price(value: &str) -> Option<i64> {
     let value = value.trim().to_lowercase();
     let value = value
         .strip_suffix("руб.")

@@ -17,6 +17,7 @@ mod price_import;
 mod repositories;
 mod runtime_log;
 mod settings;
+mod supplier_price;
 
 fn main() {
     let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
@@ -75,6 +76,7 @@ fn main() {
             inventory::list_purchases,
             inventory::set_purchase_status,
             price_import::preview_price_list,
+            supplier_price::preview_supplier_price,
             price_import::import_price_list,
             appointments::list_appointments,
             appointments::save_appointment,

@@ -4,7 +4,7 @@ use serde::Deserialize;
 const INITIAL_SCHEMA: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const DOMAIN_SCHEMA: &str = include_str!("migrations/002_domain.sql");
 const CATALOG: &str = include_str!("../../src/lib/vehicle-catalog.json");
-pub(crate) const LATEST: u32 = 4;
+pub(crate) const LATEST: u32 = 5;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -47,6 +47,7 @@ pub fn migrate(db: &mut Connection) -> Result<(), MigrationError> {
             2 => tx.execute_batch(DOMAIN_SCHEMA)?,
             3 => install_catalog(&tx)?,
             4 => tx.execute_batch(include_str!("migrations/004_custom_order_items.sql"))?,
+            5 => tx.execute_batch(include_str!("migrations/005_supplier_price.sql"))?,
             _ => unreachable!(),
         }
         tx.pragma_update(None, "user_version", next)?;
@@ -170,17 +171,31 @@ mod tests {
             INSERT INTO services(name,default_price) VALUES('Работа',100);
             INSERT INTO order_items(id,order_id,kind,service_id,name,default_price,price,quantity,completed)
               VALUES(59,1,'service',1,'Работа',100,150,2,1);
+            INSERT INTO special_order_products(id,sku,name,name_key,price,available)
+              VALUES(37,'A37','Старая позиция','старая позиция',45000,0);
+            INSERT INTO order_items(id,order_id,kind,special_order_product_id,name,default_price,price,quantity,purchase_status)
+              VALUES(60,1,'product',37,'Старая позиция',45000,50000,1,'ordered');
             PRAGMA user_version=3;").unwrap();
         tx.commit().unwrap();
         migrate(&mut db).unwrap();
         let row: (i64, i64, i64, i64, i64) = db
             .query_row(
-                "SELECT id,service_id,price,quantity,completed FROM order_items",
+                "SELECT id,service_id,price,quantity,completed FROM order_items WHERE id=59",
                 [],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .unwrap();
         assert_eq!(row, (59, 1, 150, 2, 1));
+        let old_product: (i64, i64, i64, i64, i64) = db
+            .query_row(
+                "SELECT p.price_list_id,p.price,p.available,i.special_order_product_id,i.price
+             FROM order_items i JOIN special_order_products p ON p.id=i.special_order_product_id
+             WHERE i.id=60",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap();
+        assert_eq!(old_product, (0, 45000, 0, 37, 50000));
         assert!(!db
             .prepare("PRAGMA foreign_key_check")
             .unwrap()
