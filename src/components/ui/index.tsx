@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import * as Toggle from '@radix-ui/react-toggle-group'
 import { motion, useReducedMotion } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
-import type { ComponentProps, ReactNode } from 'react'
+import { forwardRef, type ComponentProps, type ReactNode } from 'react'
 import { ru } from '../../i18n/ru'
 
 export function Button({ ghost, className = '', ...props }: ComponentProps<'button'> & { ghost?: boolean }) {
@@ -21,15 +21,19 @@ export function Segmented({ options, value, onChange, label }: {
 export function Card({ children }: { children: ReactNode }) {
   return <div className="card">{children}</div>
 }
-export function Field({ label, ...props }: ComponentProps<'input'> & { label: string }) {
-  return <label className="field"><span>{label}</span><input {...props} /></label>
-}
-export function Modal({ open, onChange, title, children }: {
+export const Field = forwardRef<HTMLInputElement, ComponentProps<'input'> & { label: string }>(
+  function Field({ label, ...props }, ref) {
+    return <label className="field"><span>{label}</span><input {...props} ref={ref} /></label>
+  },
+)
+export function Modal({ open, onChange, title, children, className, onEscapeKeyDown }: {
   open: boolean, onChange: (open: boolean) => void, title: string, children: ReactNode
+  className?: string
+  onEscapeKeyDown?: ComponentProps<typeof Dialog.Content>['onEscapeKeyDown']
 }) {
   return <Dialog.Root open={open} onOpenChange={onChange}><Dialog.Portal>
     <Dialog.Overlay className="veil" />
-    <Dialog.Content className="modal" aria-describedby={undefined}>
+    <Dialog.Content className={className ? 'modal ' + className : 'modal'} aria-describedby={undefined} onEscapeKeyDown={onEscapeKeyDown}>
       <Dialog.Title>{title}</Dialog.Title>
       <Dialog.Close className="close" aria-label={ru.close}><X size={18} strokeWidth={1.5} /></Dialog.Close>
       {children}

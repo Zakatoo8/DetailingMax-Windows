@@ -3,6 +3,7 @@
 #[cfg(debug_assertions)]
 mod demo;
 mod migrations;
+mod new_order;
 mod repositories;
 mod settings;
 
@@ -28,6 +29,7 @@ fn main() {
             repositories::list_vehicle_catalog_children,
             repositories::list_orders,
             repositories::get_order,
+            new_order::create_order,
             repositories::list_services,
             repositories::list_products,
             repositories::list_special_order_products,

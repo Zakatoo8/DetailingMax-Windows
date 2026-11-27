@@ -1,0 +1,305 @@
+use crate::settings::with_db;
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
+use serde::Deserialize;
+use tauri::AppHandle;
+
+const MAX_MONEY: i64 = 9_007_199_254_740_991;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Source {
+    Service,
+    Stock,
+    Special,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Line {
+    source: Source,
+    id: i64,
+    quantity: i64,
+    price: i64,
+    completed: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewOrder {
+    name: String,
+    phone: String,
+    generation_id: String,
+    plate: String,
+    items: Vec<Line>,
+}
+
+#[derive(Debug)]
+enum SaveError {
+    Invalid(&'static str),
+    Database(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for SaveError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+impl SaveError {
+    fn message(self) -> String {
+        match self {
+            Self::Invalid(message) => message.into(),
+            Self::Database(error) => {
+                eprintln!("{error}");
+                "Не удалось сохранить заказ. Попробуйте ещё раз.".into()
+            }
+        }
+    }
+}
+
+fn valid_plate(plate: &str) -> bool {
+    let chars: Vec<_> = plate.chars().collect();
+    let letters = "АВЕКМНОРСТУХ";
+    matches!(chars.len(), 8 | 9)
+        && [0, 4, 5].iter().all(|&i| letters.contains(chars[i]))
+        && chars[1..4].iter().all(char::is_ascii_digit)
+        && chars[6..].iter().all(char::is_ascii_digit)
+        && chars[chars.len() - 2..] != ['0', '0']
+        && (chars.len() == 8 || chars[6] != '0')
+}
+
+fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
+    let name = input.name.trim();
+    let phone = input.phone.as_bytes();
+    if name.is_empty()
+        || name.chars().count() > 80
+        || phone.len() != 12
+        || !phone.starts_with(b"+79")
+        || !phone[3..].iter().all(u8::is_ascii_digit)
+        || !valid_plate(&input.plate)
+    {
+        return Err(SaveError::Invalid(
+            "Проверьте данные заказчика и автомобиля.",
+        ));
+    }
+    let total = input.items.iter().try_fold(0_i64, |total, line| {
+        if line.quantity < 1 || line.price < 0 || line.price > MAX_MONEY {
+            return None;
+        }
+        total
+            .checked_add(line.price.checked_mul(line.quantity)?)
+            .filter(|total| *total <= MAX_MONEY)
+    });
+    if input.items.is_empty() || total.is_none() {
+        return Err(SaveError::Invalid(
+            "Проверьте количество, цены и итог заказа.",
+        ));
+    }
+    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    let generation_exists: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM vehicle_catalog WHERE id=?1 AND kind='generation')",
+        [&input.generation_id],
+        |row| row.get(0),
+    )?;
+    if !generation_exists {
+        return Err(SaveError::Invalid("Выберите поколение из справочника."));
+    }
+    tx.execute(
+        "INSERT INTO clients (name, phone) VALUES (?1, ?2) ON CONFLICT(phone) DO NOTHING",
+        params![name, input.phone],
+    )?;
+    let client_id: i64 = tx.query_row(
+        "SELECT id FROM clients WHERE phone=?1",
+        [&input.phone],
+        |row| row.get(0),
+    )?;
+    let existing: Option<(i64, String)> = tx
+        .query_row(
+            "SELECT id, generation_id FROM vehicles WHERE plate=?1",
+            [&input.plate],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let vehicle_id = match existing {
+        Some((id, generation)) if generation == input.generation_id => id,
+        Some(_) => {
+            return Err(SaveError::Invalid(
+                "Этот госномер уже связан с другим автомобилем.",
+            ))
+        }
+        None => {
+            tx.execute(
+                "INSERT INTO vehicles (client_id, generation_id, plate) VALUES (?1, ?2, ?3)",
+                params![client_id, input.generation_id, input.plate],
+            )?;
+            tx.last_insert_rowid()
+        }
+    };
+    tx.execute(
+        "INSERT INTO orders (client_id, vehicle_id) VALUES (?1, ?2)",
+        params![client_id, vehicle_id],
+    )?;
+    let order_id = tx.last_insert_rowid();
+    for line in input.items {
+        insert_line(&tx, order_id, line)?;
+    }
+    tx.commit()?;
+    Ok(order_id)
+}
+
+fn insert_line(tx: &Transaction<'_>, order_id: i64, line: Line) -> Result<(), SaveError> {
+    let (query, kind, service_id, product_id, special_id, status) = match line.source {
+        Source::Service => (
+            "SELECT name, default_price FROM services WHERE id=?1 AND archived=0",
+            "service",
+            Some(line.id),
+            None,
+            None,
+            None,
+        ),
+        Source::Stock => (
+            "SELECT name, sale_price FROM products WHERE id=?1 AND archived=0",
+            "product",
+            None,
+            Some(line.id),
+            None,
+            None,
+        ),
+        Source::Special => (
+            "SELECT name, price FROM special_order_products WHERE id=?1 AND available=1",
+            "product",
+            None,
+            None,
+            Some(line.id),
+            Some("needed"),
+        ),
+    };
+    let (name, default_price): (String, i64) = tx
+        .query_row(query, [line.id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?
+        .ok_or(SaveError::Invalid(
+            "Одна из позиций больше недоступна. Откройте заказ заново.",
+        ))?;
+    if let Some(id) = product_id {
+        tx.execute(
+            "UPDATE products SET stock=stock-?1 WHERE id=?2",
+            params![line.quantity, id],
+        )?;
+    }
+    tx.execute(
+        "INSERT INTO order_items (order_id, kind, service_id, product_id, special_order_product_id,
+         name, default_price, price, quantity, completed, purchase_status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            order_id,
+            kind,
+            service_id,
+            product_id,
+            special_id,
+            name,
+            default_price,
+            line.price,
+            line.quantity,
+            line.completed,
+            status
+        ],
+    )?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn create_order(app: AppHandle, input: NewOrder) -> Result<i64, String> {
+    tauri::async_runtime::spawn_blocking(move || with_db(&app, |db| Ok(save(db, input))))
+        .await
+        .map_err(|error| {
+            eprintln!("{error}");
+            "Не удалось сохранить заказ.".to_owned()
+        })??
+        .map_err(SaveError::message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input() -> NewOrder {
+        NewOrder {
+            name: "Филиппов Роман".into(),
+            phone: "+79050306552".into(),
+            generation_id: "lada/2114/I-2001".into(),
+            plate: "Н016КМ164".into(),
+            items: vec![Line {
+                source: Source::Stock,
+                id: 1,
+                quantity: 3,
+                price: 100_00,
+                completed: true,
+            }],
+        }
+    }
+
+    #[test]
+    fn saves_snapshots_and_reuses_client_and_vehicle() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        db.execute(
+            "INSERT INTO products (name, stock, sale_price) VALUES ('Магнитола', 1, 9999)",
+            [],
+        )
+        .unwrap();
+        let order = save(&db, input()).unwrap();
+        let item: (i64, i64, i64, bool) = db.query_row(
+            "SELECT default_price, price, quantity, completed FROM order_items WHERE order_id=?1",
+            [order], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)),
+        ).unwrap();
+        assert_eq!(item, (9999, 100_00, 3, true));
+        assert_eq!(
+            db.query_row("SELECT stock FROM products", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            -2
+        );
+        let mut next = input();
+        next.name = "Другое имя".into();
+        save(&db, next).unwrap();
+        let counts: (i64, i64, i64, String) = db
+            .query_row(
+                "SELECT (SELECT count(*) FROM clients), (SELECT count(*) FROM vehicles),
+                    (SELECT count(*) FROM orders), (SELECT name FROM clients)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(counts, (1, 1, 2, "Филиппов Роман".into()));
+    }
+
+    #[test]
+    fn rollback_restores_stock_and_removes_partial_records() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        db.execute(
+            "INSERT INTO products (name, stock, sale_price) VALUES ('Магнитола', 1, 9999)",
+            [],
+        )
+        .unwrap();
+        let mut order = input();
+        order.items.push(Line {
+            source: Source::Service,
+            id: 99,
+            quantity: 1,
+            price: 100,
+            completed: false,
+        });
+        assert!(save(&db, order).is_err());
+        let counts: (i64, i64, i64, i64) = db
+            .query_row(
+                "SELECT (SELECT count(*) FROM clients), (SELECT count(*) FROM vehicles),
+                    (SELECT count(*) FROM orders), (SELECT stock FROM products)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(counts, (0, 0, 0, 1));
+    }
+}

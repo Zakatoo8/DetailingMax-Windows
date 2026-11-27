@@ -1,0 +1,50 @@
+.new-order-modal { min-height:min(530px,90vh);scrollbar-width:thin;scrollbar-color:var(--b) transparent; }
+.new-order-form { min-height:445px; display:flex; }
+.order-columns { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:30px;width:100%;border:0;padding:0;margin:0;min-width:0; }
+.order-details,.order-checklist { min-width:0; }
+.order-checklist { display:flex;flex-direction:column; }
+.order-columns h3 { color:var(--m);font-size:12px;font-weight:700;margin:6px 0 8px; }
+.order-columns .field { margin-bottom:9px; }
+.order-columns .field[data-disabled="true"] { opacity:.45; }
+.order-vehicle-heading { padding-top:10px; }
+.order-car-fields { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:9px; }
+.order-picker { position:relative;min-width:0; }
+.order-options { position:absolute;z-index:3;top:54px;left:0;width:200px;max-height:212px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--b);border-radius:12px;padding:5px;box-shadow:var(--sh); }
+.order-option { cursor:pointer;padding:8px 11px;border-radius:8px;font-size:14px;font-weight:600;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.order-option[aria-selected="true"] { background:var(--s2); }
+.order-option small { font-size:10px;color:var(--a);margin-left:6px; }
+.order-choice-search .order-options { width:min(360px,100%); }
+.order-picker-empty,.order-muted { padding:8px;color:var(--m);font-size:13px; }
+.order-plate-preview { margin-top:2px; }
+.order-actions { display:flex;flex-wrap:wrap;gap:8px;margin-bottom:9px; }
+.order-actions .btn { padding:7px 11px;font-size:12px; }
+.order-items { display:flex;flex-direction:column;gap:8px;min-height:240px; }
+.order-item { display:grid;gap:3px;background:var(--s);border:1px solid var(--b);border-radius:12px;padding:7px 12px;animation:order-item-in .5s var(--ease) both; }
+@keyframes order-item-in { from { opacity:0;transform:translateX(16px); } }
+.order-line-main,.order-line-controls { display:flex;align-items:center;gap:8px;min-width:0; }
+.order-line-main { flex-wrap:wrap;font-size:14px;font-weight:600; }
+.order-line-controls input[type="checkbox"] { accent-color:var(--a); }
+.order-quantity { display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:12px; }
+.order-quantity button,.order-remove { display:grid;place-items:center;width:24px;height:24px;border-radius:6px; }
+.order-quantity button:hover,.order-remove:hover { background:var(--s2); }
+.order-price { display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-left:auto;min-width:0;font-size:13px;white-space:nowrap; }
+.order-price input { width:85px;min-width:0;padding:2px 4px;text-align:right;border-radius:5px;background:var(--bg);border:1px solid var(--b);font-weight:700; }
+.order-price s { color:var(--m);font-size:11px; }
+.order-warning,.order-error { margin:0 0 5px;font-size:12px;color:var(--wk); }
+.order-customer-match { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;margin-bottom:8px;border:1px solid var(--b);border-radius:10px;background:var(--s);font-size:12px; }
+.order-customer-match .btn { padding:5px 8px;font-size:12px; }
+.order-totals { margin-top:auto;padding-top:14px;border-top:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;gap:10px; }
+.order-amount small { color:var(--m);font-size:12px;display:block; }
+.order-amount b { font-size:30px;letter-spacing:-.02em;overflow-wrap:anywhere; }
+.new-order-modal button:disabled { opacity:.4;cursor:default; }
+.order-confirm { max-width:440px; }
+.order-confirm p { margin-bottom:16px; }
+.order-confirm .order-actions { justify-content:flex-end; }
+.order-screen-heading { display:flex;align-items:start;justify-content:space-between;gap:14px; }
+.temporary-orders { display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 215px);overflow:auto; }
+.temporary-orders li { display:flex;align-items:center;gap:16px;border:1px solid var(--b);background:var(--s);border-radius:14px;padding:12px 18px; }
+.temporary-orders li > :last-child { margin-left:auto; }
+@media(max-width:700px) {
+  .order-columns { grid-template-columns:1fr;gap:16px; }
+  .new-order-modal { padding:22px 18px; }
+}
