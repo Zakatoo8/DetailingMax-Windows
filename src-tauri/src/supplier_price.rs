@@ -25,6 +25,7 @@ pub struct Heading {
     pub label: String,
     pub description: String,
     pub level: u8,
+    pub known: bool,
     pub source_row: u32,
 }
 
@@ -454,6 +455,7 @@ pub fn parse(filename: &str, bytes: Vec<u8>) -> Result<Parsed, String> {
                 label,
                 description,
                 level,
+                known: false,
                 source_row,
             });
             continue;
@@ -500,21 +502,36 @@ pub struct Preview {
 
 #[tauri::command]
 pub async fn preview_supplier_price(
+    app: tauri::AppHandle,
     filename: String,
     modified_ms: i64,
     bytes: Vec<u8>,
 ) -> Result<Preview, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let mut preview = tauri::async_runtime::spawn_blocking(move || {
         let date = file_date(&filename, modified_ms)
             .ok_or("Не удалось определить дату прайса.")?
             .to_string();
-        Ok(Preview {
+        Ok::<_, String>(Preview {
             date,
             parsed: parse(&filename, bytes)?,
         })
     })
     .await
-    .map_err(|_| "Не удалось прочитать прайс.")?
+    .map_err(|_| "Не удалось прочитать прайс.")??;
+    let rules = crate::inventory::run(app, saved_rules).await?;
+    for heading in &mut preview.parsed.headings {
+        if let Some(&level) = rules.get(&heading.key) {
+            heading.known = true;
+            heading.level = level;
+        }
+    }
+    Ok(preview)
+}
+
+fn saved_rules(db: &rusqlite::Connection) -> rusqlite::Result<HashMap<String, u8>> {
+    let mut stmt = db.prepare("SELECT heading_key,level FROM price_headings")?;
+    let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    rows.collect()
 }
 
 #[cfg(test)]

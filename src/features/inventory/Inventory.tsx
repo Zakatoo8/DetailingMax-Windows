@@ -11,6 +11,7 @@ import { formatMoney } from '../../lib/money'
 import { catalogKeys } from '../../lib/catalog'
 import { StockEditor } from './StockEditor'
 import { PriceImport } from './PriceImport'
+import { SupplierImport } from './SupplierImport'
 import './inventory.css'
 
 export const purchaseNames: Record<PurchaseStatus,string> = {needed:'Нужно заказать',ordered:'Заказан',received:'Получен'}
@@ -38,6 +39,7 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
   const [editor,setEditor]=useState<Product|null>()
   const [deleting,setDeleting]=useState<Product>()
   const [file,setFile]=useState<File>()
+  const [manualImport,setManualImport]=useState(false)
   const [report,setReport]=useState<ImportReport>()
   const [showReport,setShowReport]=useState(false)
   const [notice,setNotice]=useState(false)
@@ -72,7 +74,7 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
     try{await action();refresh(n=>n+1)}
     catch(e){setError(typeof e==='string'?e:'Не удалось изменить данные.')}
   }
-  function chooseFile(next?:File){if(next)setFile(next)}
+  function chooseFile(next?:File){if(next){setManualImport(false);setFile(next)}}
   function render(item:Product|SpecialOrderProduct,index:number){
     const storage='stock'in item
     return <div className="inventory-row" data-animate={!virtual} key={item.id} style={{animationDelay:Math.min(index,5)*50+'ms'}}>
@@ -120,7 +122,9 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
       <p>{deleting.name}. Если товар использовался в заказах, он будет помещён в архив.</p>
       <div className="inventory-controls"><Button ghost onClick={()=>setDeleting(undefined)}>Отмена</Button>
         <Button onClick={()=>{void act(()=>inventory.deleteStock(deleting.id));setDeleting(undefined)}}>Удалить</Button></div></Modal>}
-    {file&&<PriceImport file={file} onClose={()=>setFile(undefined)} onImported={result=>{setFile(undefined);setReport(result);setNotice(true);refresh(n=>n+1)}}/>}
+    {file&&(manualImport
+      ? <PriceImport file={file} onClose={()=>setFile(undefined)} onImported={result=>{setFile(undefined);setReport(result);setNotice(true);refresh(n=>n+1)}}/>
+      : <SupplierImport file={file} onClose={()=>setFile(undefined)} onFallback={()=>setManualImport(true)}/>)}
     {notice&&<Toast>{summary}</Toast>}
     {showReport&&report&&<Modal open title="Отчёт импорта" onChange={setShowReport}>
       <p>{summary}</p><p>Пропущено строк: {report.skipped.length}</p><ul>{report.skipped.map((reason,index)=><li key={index}>{reason}</li>)}</ul></Modal>}

@@ -17,6 +17,28 @@
 .inventory-form {display:grid;gap:10px}
 .inventory-form textarea {width:100%;min-height:60px;resize:vertical}
 .inventory-form .btn {justify-self:start}
+.modal.supplier-dialog {width:min(880px,calc(100vw - 40px));max-width:none}
+.supplier-import {display:grid;gap:14px;min-width:0}
+.supplier-import p {margin:0}
+.supplier-date {display:flex;align-items:center;gap:12px;font-size:13px;font-weight:600}
+.supplier-import input,.supplier-import select {border:1px solid var(--b);border-radius:12px;background:var(--s);color:var(--t);padding:8px 10px;font:inherit}
+.supplier-structure {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:13px}
+.supplier-headings,.supplier-tree {max-height:min(44vh,420px);overflow:auto;border:1px solid var(--b);border-radius:12px;background:var(--s);padding:10px 12px}
+.supplier-heading {display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;padding:8px 0}
+.supplier-heading+.supplier-heading {border-top:1px solid var(--b)}
+.supplier-heading strong {font-weight:650}
+.supplier-heading small {display:block;color:var(--a);font-size:11px;margin-top:2px}
+.supplier-heading .supplier-heading-description {color:var(--m)}
+.supplier-heading select {flex:none;max-width:48%}
+.supplier-tree h3 {margin:0 0 9px;font-size:13px}
+.supplier-tree div {font-size:13px;padding-block:4px;color:var(--m);overflow-wrap:anywhere}
+.supplier-tree div[data-depth="1"] {color:var(--t);font-weight:700}
+.supplier-actions {display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.supplier-link {margin-inline-end:auto;color:var(--m);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:650px) {
+  .supplier-structure {grid-template-columns:1fr}
+  .supplier-headings,.supplier-tree {max-height:24vh}
+}
 .inventory-mapping {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .inventory-mapping label {display:grid;gap:5px;font-size:12px;color:var(--muted-ink)}
 .inventory-preview {overflow:auto;font-size:12px;max-height:250px}
