@@ -1,7 +1,8 @@
 import { useEffect,useState,type FormEvent } from 'react'
 import { Button,Field,Segmented,Toast,Toggle, type Tab } from '../../components/ui'
+import { Dropdown } from '../../components/ui/Dropdown'
 import { getSetting,setSetting } from '../../db/settings'
-import { cleanUserName } from '../../lib/user-name'
+import { cleanUserName, userNameLimit, validUserName } from '../../lib/user-name'
 import { ServiceSettings } from '../inventory/Inventory'
 import { ru } from '../../i18n/ru'
 import { About } from './About'
@@ -38,7 +39,7 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
   function errorText(cause:unknown){setError(typeof cause==='string'?cause:'Не удалось выполнить действие.')}
   async function saveName(event:FormEvent){
     event.preventDefault();setError('')
-    if(!/[А-Яа-яЁё]/.test(name)){setError('Введите имя кириллицей.');return}
+    if(!validUserName(name.trim())){setError(ru.ownerNameError);return}
     try{await saveValue('user_name',name.trim())}catch(e){errorText(e)}
   }
   return <div className="settings-page"><h1>Настройки</h1>
@@ -49,13 +50,15 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
         {section==='appearance'&&<>
           <div className="settings-tile"><strong>Тема</strong><Segmented options={themes} value={themes[themeValues.indexOf(theme)]} label="Тема приложения"
             onChange={value=>onTheme(themeValues[themes.indexOf(value as typeof themes[number])])}/></div>
-          <form className="settings-tile" onSubmit={saveName}><Field label="Как к вам обращаться?" autoComplete="off" maxLength={40}
+          <form className="settings-tile" onSubmit={saveName}><Field label={ru.askName} autoComplete="off" maxLength={userNameLimit}
             value={name} onChange={event=>setName(cleanUserName(event.target.value))}/><Button type="submit">Сохранить имя</Button></form>
           <div className="settings-tile"><div><strong>{ru.settingsCopy.reducedMotion}</strong><small>{ru.settingsCopy.reducedMotionDetail}</small></div>
             <Toggle label={ru.settingsCopy.reducedMotion} checked={reduced} onChange={onReduced} />
           </div>
-          <label className="settings-tile"><strong>Экран при запуске</strong><select value={startup} onChange={e=>{setStartup(e.target.value);void saveValue('startup_tab',e.target.value).catch(errorText)}}>
-            {Object.entries(tabs).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+          <div className="settings-tile"><strong>Экран при запуске</strong>
+            <Dropdown label="Экран при запуске" value={startup} options={Object.entries(tabs).map(([value,label])=>({value,label}))}
+              onChange={value=>{setStartup(value);void saveValue('startup_tab',value).catch(errorText)}}/>
+          </div>
           <form className="settings-tile" onSubmit={event=>{event.preventDefault();void saveValue('stock_threshold',threshold).catch(errorText)}}>
             <Field label="Стандартный порог «Мало»" min="0" step="1" required type="number" value={threshold} onChange={e=>setThreshold(e.target.value)}/>
             <Button ghost type="submit">Сохранить порог</Button></form>

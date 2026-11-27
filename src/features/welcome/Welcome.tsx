@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { getWelcomeName, setSetting } from '../../db/settings'
 import { ru } from '../../i18n/ru'
 import { Button } from '../../components/ui'
-import { cleanUserName } from '../../lib/user-name'
+import { cleanUserName, userNameLimit, validUserName } from '../../lib/user-name'
 
 export function Welcome({ onFinish }: { onFinish: () => void }) {
   const reduced = useReducedMotion()
@@ -36,7 +36,8 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
   async function save(event: FormEvent) {
     event.preventDefault()
     const value = cleanUserName(input).trim()
-    if (!/[А-Яа-яЁё]/.test(value) || Array.from(value).length > 40 || saving) return
+    if (saving) return
+    if (!validUserName(value)) { setError(ru.ownerNameError); return }
     setSaving(true)
     setError('')
     try {
@@ -61,7 +62,8 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
     {name === null && readyForPrompt && <motion.form className="name-form" autoComplete="off" onSubmit={save}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? .15 : .8 }}>
       <label htmlFor="user-name">{ru.askName}</label>
-      <input id="user-name" autoFocus autoComplete="off" spellCheck={false} maxLength={40} value={input} lang="ru" onChange={event => setInput(cleanUserName(event.target.value))} disabled={saving} />
+      <input id="user-name" autoFocus autoComplete="off" spellCheck={false} maxLength={userNameLimit} value={input}
+        onChange={event => { setInput(cleanUserName(event.target.value)); setError('') }} disabled={saving} />
       {error && <p role="alert">{error}</p>}
     </motion.form>}
     {name === undefined && error && <div className="name-form">

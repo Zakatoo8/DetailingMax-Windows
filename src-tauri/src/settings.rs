@@ -101,7 +101,7 @@ pub async fn get_welcome_name(app: AppHandle) -> Result<Option<String>, String> 
 pub async fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
     let value = value.trim().to_owned();
     if key == "user_name" && !valid_user_name(&value) {
-        return Err("Введите имя кириллицей, до 40 символов.".into());
+        return Err("Введите имя русскими или английскими буквами, до 60 символов.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         with_db(&app, |db| {
@@ -118,14 +118,14 @@ pub async fn set_setting(app: AppHandle, key: String, value: String) -> Result<(
 }
 
 fn valid_user_name(name: &str) -> bool {
-    fn russian_letter(ch: char) -> bool {
-        matches!(ch, 'А'..='Я' | 'а'..='я' | 'Ё' | 'ё')
+    fn letter(ch: char) -> bool {
+        ch.is_ascii_alphabetic() || matches!(ch, 'А'..='Я' | 'а'..='я' | 'Ё' | 'ё')
     }
-    name.chars().any(russian_letter)
-        && name.chars().count() <= 40
+    name.chars().any(letter)
+        && name.chars().count() <= 60
         && name
             .chars()
-            .all(|ch| russian_letter(ch) || matches!(ch, ' ' | '-'))
+            .all(|ch| letter(ch) || matches!(ch, ' ' | '-' | '\'' | '’'))
 }
 
 #[cfg(test)]
@@ -136,8 +136,11 @@ mod tests {
     fn rejects_invalid_owner_names() {
         assert!(valid_user_name("Анна-Мария"));
         assert!(valid_user_name("Артём Ёлкин"));
-        assert!(!valid_user_name("Max"));
-        assert!(!valid_user_name("Мax"));
+        assert!(valid_user_name("Max"));
+        assert!(valid_user_name("Anne-Marie O’Neill"));
+        assert!(valid_user_name(&"A".repeat(60)));
+        assert!(!valid_user_name(&"A".repeat(61)));
+        assert!(!valid_user_name("Max123"));
         assert!(!valid_user_name("-"));
     }
 }

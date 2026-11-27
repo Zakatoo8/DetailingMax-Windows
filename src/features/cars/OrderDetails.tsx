@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
 import type { PurchaseStatus } from '../../db/inventory'
+import { PurchaseSelect } from '../inventory/PurchaseSelect'
 import { orders, type OrderChanges, type OrderSummary } from '../../db/orders'
 import { ru } from '../../i18n/ru'
 import { track } from '../../lib/track'
@@ -98,16 +99,15 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
         </div>
         <div className="order-checklist">
           {items && <>
-            <OrderChecklist choices={choices} items={items} add={add} unavailable={catalogError} loading={loadingChoices}
+            <OrderChecklist choices={choices} items={items} add={add} unavailable={catalogError} loading={loadingChoices} showCompletion
               change={line=>setItems(previous=>previous?.map(item=>same(item,line)?{...item,...line}:item))}
               remove={line=>setItems(previous=>previous?.filter(item=>!same(item,line)))} />
-            {items.filter(item=>item.purchaseStatus).map(item=><label className="inventory-controls" key={item.itemId}>
+            {items.map(item=>item.purchaseStatus&&<div className="inventory-controls" key={item.itemId}>
               <span>Закупка · {item.name}</span>
-              <select value={item.purchaseStatus} onChange={event=>{
-                const status=event.target.value as PurchaseStatus
+              <PurchaseSelect label={'Статус закупки: '+item.name} status={item.purchaseStatus} onChange={status=>{
                 setItems(previous=>previous?.map(line=>line.itemId===item.itemId?{...line,purchaseStatus:status}:line))
-              }}><option value="needed">Нужно заказать</option><option value="ordered">Заказан</option><option value="received">Получен</option></select>
-            </label>)}
+              }}/>
+            </div>)}
             <p className="order-muted">{copy.progress(items.filter(item=>item.completed).length,items.length)}</p>
           </>}
           {!items && !error && <div className="car-skeleton" aria-busy="true" />}

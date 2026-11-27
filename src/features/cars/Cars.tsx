@@ -1,5 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Badge, Button, OrderPlate, Segmented } from '../../components/ui'
 import { orders, type OrderSummary } from '../../db/orders'
@@ -32,7 +31,8 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
   const [localRevision, refresh] = useState(0)
   const [highlight, setHighlight] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
-  const reduced = useReducedMotion()
+  const scrollPositions = useRef({ cards: 0, list: 0 })
+  const viewWrites = useRef(Promise.resolve())
   const backup = useBackupStatus()
   useEffect(() => {
     let alive = true
@@ -63,15 +63,18 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
     const next = keys[statusLabels.indexOf(value)]
     setStatus(next)
     void setSetting('cars_status', next).catch(() => setSettingsError(true))
+    scrollPositions.current = { cards: 0, list: 0 }
     scroller.current?.scrollTo(0, 0)
   }
   function changeView(value: string) {
     if (!preferencesReady) return
     const next = value === ru.list ? 'list' : 'cards'
+    scrollPositions.current[view] = scroller.current?.scrollTop ?? 0
     setView(next)
-    void setSetting('cars_view', next).catch(() => setSettingsError(true))
-    scroller.current?.scrollTo(0, 0)
+    viewWrites.current = viewWrites.current.then(() => setSetting('cars_view', next))
+      .catch(() => setSettingsError(true))
   }
+  useLayoutEffect(() => { scroller.current?.scrollTo(0, scrollPositions.current[view]) }, [view])
   function content(order: OrderSummary) {
     return <>
       <div className="car-card-top"><OrderPlate value={order.plate} /><Badge index={badge[order.status]} /></div>
@@ -84,7 +87,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
       <Segmented options={statusLabels} value={statusLabels[keys.indexOf(status)]} onChange={changeStatus} label={copy.status} />
       <Segmented options={[ru.cards, ru.list]} value={view === 'cards' ? ru.cards : ru.list} onChange={changeView} label={copy.view} /></div>
     <input className="cars-search" aria-label={copy.search} placeholder={copy.search} value={query}
-      onChange={event => { setQuery(event.target.value); scroller.current?.scrollTo(0, 0) }} />
+      onChange={event => { setQuery(event.target.value); scrollPositions.current = { cards: 0, list: 0 }; scroller.current?.scrollTo(0, 0) }} />
     {backup?.available === false && <p className="order-warning" role="status">{ru.backupPreferences.fallback}</p>}
     {settingsError && <p className="order-error" role="alert">{copy.preferencesError}</p>}
     <div className="cars-scroll" ref={scroller}>
@@ -98,13 +101,11 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
               style={{ position:'absolute', top: row.start, height:64, width:'100%' }}
               onClick={() => setSelected(order)}>{content(order)}</button>
           })}
-        </div> : <div className={'cars-grid ' + view}><AnimatePresence mode="popLayout">
-          {visible.map((order, index) => <motion.button key={order.id} type="button" className="car-card"
-            data-new={highlight && newId === order.id} layout={!reduced}
-            initial={{ opacity: 0, y: reduced ? 0 : 16, scale: reduced ? 1 : .97 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition:{ duration:reduced ? .1 : .6, delay:reduced ? 0 : Math.min(index, 5) * .11, ease:[.2,.8,.2,1] } }}
-            exit={{ opacity:0, transition:{ duration:.16 } }} onClick={() => setSelected(order)}>{content(order)}</motion.button>)}
-        </AnimatePresence></div>}
+        </div> : <div className={'cars-grid ' + view}>
+          {visible.map(order => <button key={order.id} type="button" className="car-card"
+            data-new={highlight && newId === order.id}
+            onClick={() => setSelected(order)}>{content(order)}</button>)}
+        </div>}
     </div>
     {selected && <Suspense fallback={null}><OrderDetails order={selected} onClose={() => setSelected(undefined)}
       onSaved={() => { setSelected(undefined); refresh(n => n + 1) }} /></Suspense>}

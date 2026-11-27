@@ -1,3 +1,4 @@
+import { Dropdown } from '../../components/ui/Dropdown'
 import { useEffect,useState } from 'react'
 import { open,save } from '@tauri-apps/plugin-dialog'
 import { Button,Modal,Toast,Toggle } from '../../components/ui'
@@ -45,11 +46,11 @@ export function BackupSettings(){
       <div><strong>{copy.automatic}</strong><small>{copy.automaticDetail}</small></div>
       <Toggle label={copy.automatic} checked={enabled} onChange={value=>void run(()=>configure({enabled:value}))} disabled={!status||busy}/>
     </div>
-    <label className="settings-tile"><strong>{copy.interval}</strong>
-      <select value={minutes} disabled={!status||busy||!enabled} onChange={event=>void run(()=>configure({minutes:Number(event.target.value)}))}>
-        {intervals.map(value=><option key={value} value={value}>{copy.minutes(value)}</option>)}
-      </select>
-    </label>
+    <div className="settings-tile"><strong>{copy.interval}</strong>
+      <Dropdown label={copy.interval} value={minutes} disabled={!status||busy||!enabled}
+        options={intervals.map(value=>({value,label:copy.minutes(value)}))}
+        onChange={value=>void run(()=>configure({minutes:Number(value)}))}/>
+    </div>
     <div className="settings-tile backup-location">
       <div><strong>{copy.location}</strong><small>{directory||copy.local}</small>
         <small>{status?.directory===directory ? status.available?copy.available:copy.unavailable : copy.checking}</small>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Modal } from '../../components/ui'
+import { Dropdown } from '../../components/ui/Dropdown'
 import { inventory, type ImportProfile, type ImportReport } from '../../db/inventory'
 import { formatPriceDate, supplierPrice, type PriceList } from '../../db/supplier-price'
 import { ru } from '../../i18n/ru'
@@ -65,15 +66,16 @@ export function PriceImport({ file, onClose, onImported }: { file:File;onClose:(
           <input type="date" required value={date} onChange={event=>{setDate(event.target.value);setAllowOlder(false)}}/>
         </label>
         <div className="inventory-controls">
-          <label>Лист <select value={profile.sheet} onChange={e=>void refresh(e.target.value)}>{preview.sheets.map(sheet=><option key={sheet}>{sheet}</option>)}</select></label>
+          <div>Лист <Dropdown label="Лист" value={profile.sheet} disabled={busy} onChange={value=>void refresh(value)}
+            options={preview.sheets.map(value=>({value,label:value}))}/></div>
           <label>Строка заголовков <input type="number" min="1" value={row} onChange={e=>setRow(e.target.value)} /></label>
           <Button ghost disabled={!Number.isInteger(Number(row))||Number(row)<1} onClick={()=>void refresh(profile.sheet,Number(row)-1)}>Обновить предпросмотр</Button>
         </div>
-        <div className="inventory-mapping">{fields.map(([key,label])=><label key={key}>{label}
-          <select value={profile.mapping[key]??''} onChange={e=>setProfile({...profile,mapping:{...profile.mapping,[key]:e.target.value===''?null:Number(e.target.value)}})}>
-            <option value="">Не выбрано</option>
-            {preview.headers.map((header,index)=><option key={index} value={index}>{header || 'Столбец '+(index+1)}</option>)}
-          </select></label>)}</div>
+        <div className="inventory-mapping">{fields.map(([key,label])=><div key={key}>{label}
+          <Dropdown label={label} value={profile.mapping[key]??''} disabled={busy}
+            onChange={value=>setProfile({...profile,mapping:{...profile.mapping,[key]:value===''?null:Number(value)}})}
+            options={[{value:'',label:'Не выбрано'},...preview.headers.map((header,index)=>({value:index,label:header||'Столбец '+(index+1)}))]}/>
+        </div>)}</div>
         <div className="inventory-preview"><table><thead><tr>{preview.headers.map((cell,i)=><th key={i}>{cell}</th>)}</tr></thead>
           <tbody>{preview.rows.map((line,i)=><tr key={i}>{preview.headers.map((_,j)=><td key={j}>{j === profile.mapping.price ? previewPrice(line[j]) : line[j]}</td>)}</tr>)}</tbody></table></div>
         <p className="order-muted">Позиции, отсутствующие в новом прайсе, станут недоступны для новых заказов.</p>

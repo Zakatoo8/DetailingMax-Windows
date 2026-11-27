@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Field, Modal } from '../../components/ui'
+import { Dropdown } from '../../components/ui/Dropdown'
 import { clients } from '../../db/clients'
 import { orders } from '../../db/orders'
 import type { ClientPrefill } from '../clients/Clients'
@@ -164,17 +165,19 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, init
 
             <h3 className="order-vehicle-heading">{copy.vehicle}</h3>
             {(brands?.error || models?.error || generations?.error) && <p className="order-error" role="alert">{copy.vehicleError}</p>}
-            {!!prefill?.vehicles.length&&<label className="field"><span>Автомобиль клиента</span>
-              <select defaultValue="" onChange={event=>{
-                const selected=prefill.vehicles.find(vehicle=>vehicle.id===Number(event.target.value))
+            {!!prefill?.vehicles.length&&<div className="field"><span>Автомобиль клиента</span>
+              <Dropdown label="Автомобиль клиента" value={prefill.vehicles.find(vehicle=>vehicle.plate===normalizePlate(draft.plate??''))?.id??''}
+                options={[{value:'',label:'Выберите госномер'},...prefill.vehicles.map(vehicle=>({value:vehicle.id,label:formatPlate(vehicle.plate)}))]}
+                onChange={value=>{
+                const selected=prefill.vehicles.find(vehicle=>vehicle.id===Number(value))
                 if(!selected)return
                 const [brand,model]=selected.generationId.split('/')
                 setValue('brandId',brand,{shouldDirty:true})
                 setValue('modelId',brand+'/'+model,{shouldDirty:true})
                 setValue('generationId',selected.generationId,{shouldDirty:true,shouldValidate:true})
                 setValue('plate',formatPlate(selected.plate),{shouldDirty:true,shouldValidate:true})
-              }}><option value="">Выберите госномер</option>{prefill.vehicles.map(vehicle=><option key={vehicle.id} value={vehicle.id}>{formatPlate(vehicle.plate)}</option>)}</select>
-            </label>}
+              }}/>
+            </div>}
             <div className="order-car-fields">
               {([
                 ['brandId', copy.brand, brands, false],

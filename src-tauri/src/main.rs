@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use tauri::Manager;
 
 mod appointments;
@@ -20,6 +21,31 @@ mod settings;
 mod supplier_price;
 mod supplier_store;
 
+fn update_interface_scale(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let (Ok(size), Ok(dpi)) = (window.inner_size(), window.scale_factor()) else {
+        return;
+    };
+    let size = size.to_logical::<f64>(dpi);
+    let percent = if size.width >= 2200.0 && size.height >= 1050.0 {
+        120
+    } else if size.width >= 1600.0 && size.height >= 850.0 {
+        112
+    } else {
+        100
+    };
+    let current = app.state::<AtomicU8>();
+    if current.load(Ordering::Relaxed) != percent {
+        if let Err(error) = window.set_zoom(f64::from(percent) / 100.0) {
+            eprintln!("WebView zoom: {error}");
+        } else {
+            current.store(percent, Ordering::Relaxed);
+        }
+    }
+}
+
 fn main() {
     let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
     #[cfg(debug_assertions)]
@@ -31,11 +57,13 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .manage(AtomicU8::new(0))
         .manage(settings::Settings::default())
         .manage(auto_backups::AutoBackups::default())
         .manage(diagnostics::Diagnostics::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            update_interface_scale(app.handle());
             if let Err(error) = diagnostics::initialize(app.handle()) {
                 eprintln!("Diagnostics: {error}");
             }
@@ -46,9 +74,16 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if window.label() == "main" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    auto_backups::close(window.app_handle().clone());
+                match event {
+                    tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                        update_interface_scale(window.app_handle())
+                    }
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        auto_backups::close(window.app_handle().clone());
+                    }
+                    _ => {}
                 }
             }
         })

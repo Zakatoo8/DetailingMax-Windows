@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { animate, AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Minus, Plus, Trash2 } from 'lucide-react'
+import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '../../components/ui'
 import { groupPriceInput } from '../../components/ui/price-input'
 import { ru } from '../../i18n/ru'
@@ -15,7 +15,7 @@ const lineKey = (line: Choice) => line.source + ':' + line.id
 const customPrefix = 'custom:'
 const groups = ['service', 'stock', 'special'] as const
 
-export function OrderChecklist({ choices, items, add, change, remove, unavailable, loading, showErrors = false }: {
+export function OrderChecklist({ choices, items, add, change, remove, unavailable, loading, showErrors = false, showCompletion = false }: {
   choices: readonly Choice[]
   items: readonly Line[]
   add: (choice: Choice) => void
@@ -24,6 +24,7 @@ export function OrderChecklist({ choices, items, add, change, remove, unavailabl
   unavailable: boolean
   loading: boolean
   showErrors?: boolean
+  showCompletion?: boolean
 }) {
   const reduced = useReducedMotion()
   const [editKey, setEditKey] = useState('')
@@ -59,7 +60,7 @@ export function OrderChecklist({ choices, items, add, change, remove, unavailabl
           initial={{ opacity: 0, x: reduced ? 0 : 16 }}
           animate={{ opacity: 1, x: 0, transition: { duration: reduced ? .01 : .5, ease: [.2,.8,.2,1] } }}
           exit={{ opacity: 0, scaleY: reduced ? 1 : .75, transition: { duration: reduced ? .01 : .18 } }}>
-          <ChecklistLine line={line} change={change} remove={remove} showErrors={showErrors}
+          <ChecklistLine line={line} change={change} remove={remove} showErrors={showErrors} showCompletion={showCompletion}
             autoEdit={editKey === lineKey(line)} onAutoEdit={()=>setEditKey('')} />
         </motion.div>)}
       </AnimatePresence>
@@ -73,8 +74,9 @@ export function OrderChecklist({ choices, items, add, change, remove, unavailabl
   </>
 }
 
-function ChecklistLine({ line, change, remove, showErrors, autoEdit, onAutoEdit }: {
+function ChecklistLine({ line, change, remove, showErrors, showCompletion, autoEdit, onAutoEdit }: {
   line: Line; change: (line: Line) => void; remove: (line: Line) => void; showErrors: boolean
+  showCompletion: boolean
   autoEdit: boolean; onAutoEdit: () => void
 }) {
   const price = parseMoney(line.priceText)
@@ -104,8 +106,9 @@ function ChecklistLine({ line, change, remove, showErrors, autoEdit, onAutoEdit 
         <button type="button" aria-label={copy.more(line.name)} disabled={line.quantity >= Number.MAX_SAFE_INTEGER}
           onClick={() => change({ ...line, quantity: line.quantity + 1 })}><Plus size={12} strokeWidth={1.5} /></button>
       </div>
-      <input type="checkbox" aria-label={copy.completed(line.name)} checked={line.completed}
-        onChange={event => change({ ...line, completed: event.target.checked })} />
+      {showCompletion && <button type="button" className="order-completion" role="checkbox"
+        aria-label={copy.completed(line.name)} aria-checked={line.completed}
+        onClick={() => change({ ...line, completed: !line.completed })}><Check size={14} strokeWidth={2} /></button>}
       <div className="order-price">
         {line.source !== 'custom' && !invalid && line.defaultPrice !== null && price !== line.defaultPrice && <s>{formatMoney(line.defaultPrice)}</s>}
         {active ? <><input ref={input} type="text" inputMode="decimal" aria-label={copy.price(line.name)} aria-invalid={showErrors && invalid}

@@ -129,6 +129,8 @@ export const ru = {
     otherFormat: 'Другой формат файла', cancel: 'Отмена', next: 'Продолжить',
   },
   askName: 'Как к вам обращаться?', greeting: (name: string) => `Приветствую вас, ${name}`,
+  ownerNameError: 'Введите имя русскими или английскими буквами, до 60 символов.',
+  purchaseStatuses: {needed:'Нужно заказать',ordered:'Заказан',received:'Получен'},
   databaseError: 'Не удалось открыть настройки приложения.', saveNameError: 'Не удалось сохранить имя. Попробуйте ещё раз.',
   retry: 'Повторить',
   headings: { cars: 'Автомобили', calendar: 'Календарь', goods: 'Товары', clients: 'Клиенты', settings: 'Настройки' },

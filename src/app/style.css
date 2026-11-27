@@ -85,3 +85,27 @@ h1 { font-size:34px; font-weight:800; letter-spacing:-.025em; margin-bottom:22px
 .runtime-error p { margin-bottom:22px;color:var(--muted-ink); }
 .runtime-error .btn { margin-bottom:12px; }
 input::placeholder, textarea::placeholder { color:var(--muted-ink);opacity:1; }
+
+.ui-select {display:inline-flex;justify-content:space-between;align-items:center;gap:10px;min-height:36px;min-width:0;max-width:100%;padding:7px 10px;border:1px solid var(--b);border-radius:12px;background:var(--s);color:var(--t);font-size:13px;font-weight:600;text-align:left}
+.ui-select [data-radix-select-value],.ui-select>span:first-child {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui-select svg {flex:none;color:var(--muted-ink)}
+.ui-select[data-state=open],.ui-select:hover:not(:disabled) {border-color:var(--a)}
+.ui-select:disabled {opacity:.55;cursor:default}
+.ui-select-menu {z-index:20;min-width:var(--radix-select-trigger-width);max-width:min(380px,var(--radix-select-content-available-width));max-height:var(--radix-select-content-available-height);border:1px solid var(--b);border-radius:12px;background:var(--bg);color:var(--t);box-shadow:var(--sh);overflow:hidden}
+.ui-select-viewport {padding:4px}
+.ui-select-item {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;padding:6px 8px;border-radius:8px;font-size:13px;cursor:pointer}
+.ui-select-item[data-highlighted] {outline:none;background:var(--s2)}
+.ui-select-item[data-state=checked] {font-weight:700}
+.ui-select-item svg {color:var(--accent-ink);flex:none}
+.ui-select-scroll {display:grid;place-items:center;height:22px;color:var(--muted-ink)}
+.field>.ui-select {width:100%;margin-top:3px}
+.field .ui-select span {font-size:inherit;color:inherit}
+
+@media (max-width:950px) { .screen {padding-inline:24px} }
+@media (max-width:620px) {
+  .screen {padding-inline:16px}
+  .dock {max-width:calc(100% - 16px);gap:2px;padding:5px}
+  .dock button {padding-inline:7px;font-size:11px}
+  .dock .plus {padding-inline:9px;margin-inline:2px}
+  .modal {padding:20px}
+}

@@ -1,7 +1,8 @@
 import { useEffect,useMemo,useRef,useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button, Badge, Modal, Segmented, Toast } from '../../components/ui'
-import { inventory, type ImportReport, type Purchase, type PurchaseStatus } from '../../db/inventory'
+import { Dropdown } from '../../components/ui/Dropdown'
+import { inventory, type ImportReport, type Purchase } from '../../db/inventory'
 import { products } from '../../db/products'
 import { services } from '../../db/services'
 import type { SearchHit } from '../../db/preferences'
@@ -13,17 +14,10 @@ import { StockEditor } from './StockEditor'
 import { PriceImport } from './PriceImport'
 import { SupplierImport } from './SupplierImport'
 import { SupplierCatalog } from './SupplierCatalog'
+import { PurchaseSelect } from './PurchaseSelect'
 import { formatPriceDate, supplierPrice, type SupplierStatus } from '../../db/supplier-price'
 import { ru } from '../../i18n/ru'
 import './inventory.css'
-
-export const purchaseNames: Record<PurchaseStatus,string> = {needed:'Нужно заказать',ordered:'Заказан',received:'Получен'}
-
-export function PurchaseSelect({status,onChange,label}: {status:PurchaseStatus;onChange:(status:PurchaseStatus)=>void;label:string}) {
-  return <select aria-label={label} value={status} onChange={event=>onChange(event.target.value as PurchaseStatus)}>
-    {Object.entries(purchaseNames).map(([key,name])=><option key={key} value={key}>{name}</option>)}
-  </select>
-}
 
 function matches(query:string, value:string) {
   const keys=catalogKeys(query)
@@ -141,8 +135,8 @@ export function Inventory({target,onAddToOrder}:{target?:SearchHit;onAddToOrder?
     {stockTab&&<div className="inventory-controls">
       <input className="cars-search" aria-label="Поиск товаров" placeholder="Поиск по названию или артикулу" value={query}
         onChange={event=>{setQuery(event.target.value);scroller.current?.scrollTo(0,0)}}/>
-      <select aria-label="Категория" value={category} onChange={event=>{setCategory(event.target.value);scroller.current?.scrollTo(0,0)}}>
-        <option value="">Все категории</option>{categories.map(item=><option key={item}>{item}</option>)}</select>
+      <Dropdown label="Категория" value={category} onChange={value=>{setCategory(value);scroller.current?.scrollTo(0,0)}}
+        options={[{value:'',label:'Все категории'},...categories.map(value=>({value,label:value}))]}/>
     </div>}
     {error&&<p role="alert" className="order-error">{error}</p>}
     {stockTab?<div className="inventory-scroll" ref={scroller}>

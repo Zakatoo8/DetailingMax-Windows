@@ -1,3 +1,4 @@
+import { Dropdown } from '../../components/ui/Dropdown'
 import { useEffect,useMemo,useRef,useState,type FormEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button,Field,Modal,OrderPlate } from '../../components/ui'
@@ -44,8 +45,8 @@ export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revis
   return <div className="clients-page">
     <div className="cars-header"><h1>Клиенты</h1><input className="cars-search" aria-label="Поиск клиентов" placeholder="Имя, телефон или госномер"
       value={query} onChange={e=>{setQuery(e.target.value);scroller.current?.scrollTo(0,0)}}/>
-      <select className="client-sort" aria-label="Сортировка клиентов" value={sort} onChange={e=>{setSort(e.target.value);scroller.current?.scrollTo(0,0)}}>
-        <option value="date">Последний заказ</option><option value="total">Общая сумма</option><option value="name">Имя</option></select></div>
+      <Dropdown label="Сортировка клиентов" value={sort} onChange={value=>{setSort(value);scroller.current?.scrollTo(0,0)}}
+        options={[{value:'date',label:'Последний заказ'},{value:'total',label:'Общая сумма'},{value:'name',label:'Имя'}]}/></div>
     {error&&<p role="alert" className="order-error">{error}</p>}
     <div className="inventory-scroll" ref={scroller}>{!filtered.length&&!error?<div className="empty-state">
       {!entries?'Загружаем клиентов…':query.trim()?'Ничего не найдено':'Здесь появятся клиенты из заказов и календаря.'}</div>

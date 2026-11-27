@@ -1,5 +1,6 @@
 import { useState,type FormEvent } from 'react'
 import { Button,Field,Modal } from '../../components/ui'
+import { Dropdown } from '../../components/ui/Dropdown'
 import { appointments,type Appointment } from '../../db/appointments'
 import type { Client,Vehicle } from '../../db/records'
 import type { OrderSummary } from '../../db/orders'
@@ -16,7 +17,7 @@ export function AppointmentEditor({entry,day,entries,clients,vehicles,orders,onC
   const start=entry?new Date(entry.startsAt):day
   const [date,setDate]=useState(localDate(start))
   const [time,setTime]=useState(entry?localTime(start):'09:00')
-  const [duration,setDuration]=useState(entry?.durationMinutes??60)
+  const duration=entry?.durationMinutes??60
   const [name,setName]=useState(entry?.name??'')
   const [phone,setPhone]=useState(entry?formatPhone(entry.phone):'')
   const [plate,setPlate]=useState(entry?formatPlate(entry.plate):'')
@@ -40,7 +41,7 @@ export function AppointmentEditor({entry,day,entries,clients,vehicles,orders,onC
   async function save(event:FormEvent){
     event.preventDefault()
     if(busy)return
-    if(!name.trim()||!isValidPhone(phone)||!isValidPlate(plate)||!selectedGeneration||!Number.isFinite(startDate.getTime())||!Number.isInteger(duration)||duration<1||duration>1440){
+    if(!name.trim()||!isValidPhone(phone)||!isValidPlate(plate)||!selectedGeneration||!Number.isFinite(startDate.getTime())){
       setError('Проверьте дату, клиента и автомобиль.');return
     }
     setBusy(true)
@@ -59,7 +60,6 @@ export function AppointmentEditor({entry,day,entries,clients,vehicles,orders,onC
           <div className="calendar-fields">
             <Field label="Дата" type="date" required value={date} onChange={e=>setDate(e.target.value)}/>
             <Field label="Время" type="time" required value={time} onChange={e=>setTime(e.target.value)}/>
-            <Field label="Длительность, мин" type="number" min="1" max="1440" value={duration} onChange={e=>setDuration(Number(e.target.value))}/>
           </div>
           <CatalogPicker label="Найти клиента" value={clientId?.toString()??''} options={clients.map(item=>({id:String(item.id),name:item.name,aliases:[item.phone],detail:formatPhone(item.phone)}))}
             onSelect={id=>{const found=clients.find(item=>String(item.id)===id);if(found){setClientId(found.id);setName(found.name);setPhone(formatPhone(found.phone));setPlate('');setGeneration('');setOrderId(null)}}} onBlur={()=>{}}/>
@@ -68,17 +68,21 @@ export function AppointmentEditor({entry,day,entries,clients,vehicles,orders,onC
           <label className="field"><span>Комментарий</span><textarea value={comment} onChange={e=>setComment(e.target.value)}/></label>
         </div>
         <div className="inventory-form">
-          {!!vehicles.filter(v=>v.clientId===clientId).length&&<label className="field"><span>Автомобили клиента</span>
-            <select value={selectedVehicle?.id??''} onChange={e=>{const found=vehicles.find(v=>v.id===Number(e.target.value));setPlate(found?formatPlate(found.plate):'');setGeneration(found?.generationId??'');setOrderId(null)}}>
-              <option value="">Другой автомобиль</option>{vehicles.filter(v=>v.clientId===clientId).map(v=><option key={v.id} value={v.id}>{formatPlate(v.plate)}</option>)}</select></label>}
+          {!!vehicles.filter(v=>v.clientId===clientId).length&&<div className="field"><span>Автомобили клиента</span>
+            <Dropdown label="Автомобили клиента" value={selectedVehicle?.id??''} disabled={busy}
+              options={[{value:'',label:'Другой автомобиль'},...vehicles.filter(v=>v.clientId===clientId).map(v=>({value:v.id,label:formatPlate(v.plate)}))]}
+              onChange={value=>{const found=vehicles.find(v=>v.id===Number(value));setPlate(found?formatPlate(found.plate):'');setGeneration(found?.generationId??'');setOrderId(null)}}/>
+          </div>}
           <Field label="Госномер" required value={plate} onChange={e=>{setPlate(formatPlate(e.target.value));setGeneration('');setOrderId(null)}}/>
           {selectedVehicle ? <p className="order-muted">Автомобиль найден в базе.</p> : <>
             <CatalogPicker label="Марка" options={brands?.options??[]} value={brand} onSelect={id=>{setBrand(id);setModel('');setGeneration('')}} onBlur={()=>{}}/>
             <CatalogPicker label="Модель" disabled={!brand} options={models?.options??[]} value={model} onSelect={id=>{setModel(id);setGeneration('')}} onBlur={()=>{}}/>
             <CatalogPicker label="Поколение" disabled={!model} options={generations?.options??[]} value={generation} onSelect={setGeneration} onBlur={()=>{}}/>
           </>}
-          <label className="field"><span>Связанный заказ</span><select value={orderId??''} onChange={e=>setOrderId(Number(e.target.value)||null)}>
-            <option value="">Без заказа</option>{availableOrders.map(order=><option key={order.id} value={order.id}>Заказ №{order.id}</option>)}</select></label>
+          <div className="field"><span>Связанный заказ</span>
+            <Dropdown label="Связанный заказ" value={orderId??''} disabled={busy} onChange={value=>setOrderId(Number(value)||null)}
+              options={[{value:'',label:'Без заказа'},...availableOrders.map(order=>({value:order.id,label:'Заказ №'+order.id}))]}/>
+          </div>
           {collision&&<p className="order-warning">На это время уже есть запись. Сохранение доступно.</p>}
           {error&&<p role="alert" className="order-error">{error}</p>}
           <div className="inventory-controls"><Button type="submit">Сохранить запись</Button>

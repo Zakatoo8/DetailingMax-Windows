@@ -9,7 +9,6 @@
 .settings-tile{min-height:57px;padding:11px 16px;display:flex;justify-content:space-between;gap:14px;align-items:center;background:var(--s);border:1px solid var(--b);border-radius:16px;margin-bottom:10px;font-size:14px;animation:inventory-row-in .5s var(--ease) both}
 .settings-tile:nth-child(2){animation-delay:.06s}.settings-tile:nth-child(3){animation-delay:.12s}
 .settings-tile small{display:block;color:var(--muted-ink);margin-top:3px}
-.settings-tile select{background:var(--bg);border:1px solid var(--b);padding:7px;border-radius:8px}
 .settings-tile input[type=checkbox]{accent-color:var(--accent-ink);width:20px;height:20px}
 .modal.command-panel{width:min(560px,92vw);top:20%;translate:-50% 0;border-radius:20px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(24px);max-height:64vh;padding:19px}
 .command-panel h2{font-size:17px}

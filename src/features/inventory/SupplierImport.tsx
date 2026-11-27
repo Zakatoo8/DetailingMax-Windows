@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Modal } from '../../components/ui'
+import { Dropdown } from '../../components/ui/Dropdown'
 import { formatPriceDate, supplierPrice, type HeadingLevel, type SupplierPreview } from '../../db/supplier-price'
 import { ru } from '../../i18n/ru'
 import { splitHeading } from './supplier-catalog'
@@ -89,16 +90,15 @@ export function SupplierImport({ file, onClose, onFallback, onImported }: {
           <p className="order-muted">{copy.structureHint}</p>
           <div className="supplier-structure">
             <div className="supplier-headings">
-              {headings.map(heading => <label key={heading.sourceRow} className="supplier-heading">
+              {headings.map(heading => <div key={heading.sourceRow} className="supplier-heading">
                 <span><strong title={heading.title}>{heading.label}</strong>
                   {!heading.known && <small>{copy.newHeading}</small>}
                   {heading.description && <small className="supplier-heading-description">{heading.description}</small>}
                 </span>
-                <select aria-label={copy.levelFor(heading.label, heading.sourceRow)} value={heading.level}
-                  onChange={event => setOverrides(previous => ({ ...previous, [heading.key]: Number(event.target.value) as HeadingLevel }))}>
-                  {levels.map(level => <option key={level} value={level}>{copy.levels[level]}</option>)}
-                </select>
-              </label>)}
+                <Dropdown label={copy.levelFor(heading.label, heading.sourceRow)} value={heading.level}
+                  options={levels.map(value=>({value,label:copy.levels[value]}))}
+                  onChange={value=>setOverrides(previous=>({...previous,[heading.key]:Number(value) as HeadingLevel}))}/>
+              </div>)}
             </div>
             <div className="supplier-tree">
               <h3>{copy.tree}</h3>

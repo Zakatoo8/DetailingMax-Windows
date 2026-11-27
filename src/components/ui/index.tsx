@@ -48,7 +48,7 @@ export function Modal({ open, onChange, title, children, className, onEscapeKeyD
     <Dialog.Overlay className="veil" />
     <Dialog.Content className={className ? 'modal ' + className : 'modal'} aria-describedby={undefined} onEscapeKeyDown={onEscapeKeyDown}
       onInteractOutside={event => {
-        if (event.target instanceof Element && event.target.closest('.titlebar')) event.preventDefault()
+        if (event.target instanceof Element && event.target.closest('.titlebar, .ui-select-menu')) event.preventDefault()
       }}>
       <Dialog.Title>{title}</Dialog.Title>
       <Dialog.Close className="close" aria-label={ru.close}><X size={18} strokeWidth={1.5} /></Dialog.Close>
