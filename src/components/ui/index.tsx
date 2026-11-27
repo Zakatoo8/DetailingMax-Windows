@@ -3,6 +3,7 @@ import * as Toggle from '@radix-ui/react-toggle-group'
 import { motion, useReducedMotion } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
 import { forwardRef, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { normalizePlate } from '../../lib/plate'
 import { ru } from '../../i18n/ru'
 
 export function Button({ ghost, className = '', ...props }: ComponentProps<'button'> & { ghost?: boolean }) {
@@ -49,6 +50,12 @@ export function Toast({ children }: { children: ReactNode }) {
 export function Plate({ children }: { children: ReactNode }) {
   return <span className="plate">{children}</span>
 }
+export function OrderPlate({ value }: { value: string }) {
+  const plate = normalizePlate(value)
+  return <span className="order-registration" aria-label={plate}>
+    <span>{plate.slice(0, 6)}</span><span className="order-registration-region">{plate.slice(6)}</span>
+  </span>
+}
 export const tabs = ['cars', 'calendar', 'goods', 'clients', 'settings'] as const
 export type Tab = typeof tabs[number]
 export function Dock({ active, onChange, onAdd, animated = false }: { active: Tab, onChange: (tab: Tab) => void, onAdd: () => void, animated?: boolean }) {
@@ -74,7 +81,7 @@ export function Dock({ active, onChange, onAdd, animated = false }: { active: Ta
   }, [active, moving])
   return <nav ref={nav} className="dock" data-animated={moving && !!target}>
     {moving && target && <motion.span className="dock-selection" aria-hidden="true"
-      initial={false} animate={target} transition={{ type: 'spring', stiffness: 420, damping: 39, mass: .8 }} />}
+      initial={false} animate={target} transition={{ duration: .28, ease: [.2, .8, .2, 1] }} />}
     {tabs.map((tab, index) => <div className="dock-item" key={tab}>
       {index === 2 && <button className="plus" aria-label={ru.add} onClick={onAdd}><Plus size={20} strokeWidth={1.5} /></button>}
       <button aria-label={ru[tab]} aria-current={active === tab ? 'page' : undefined} onClick={() => onChange(tab)}>

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Badge, Button, Modal, Plate } from '../../components/ui'
+import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
 import { orders, type OrderChanges, type OrderSummary } from '../../db/orders'
 import { ru } from '../../i18n/ru'
 import { formatGeneration } from '../../lib/catalog'
 import { formatMoney, parseMoney } from '../../lib/money'
 import { formatPhone } from '../../lib/phone'
-import { formatPlate } from '../../lib/plate'
 import { OrderAmount, OrderChecklist } from '../orders/OrderChecklist'
 import { editablePrice, orderTotal, type Choice, type Line } from '../orders/order-draft'
 import { useOrderChoices } from '../orders/use-order-catalog'
@@ -83,7 +82,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
         <div className="order-meta">
           <h3>{ru.newOrder.customer}</h3><p>{order.name}</p><p>{formatPhone(order.phone)}</p>
           <h3>{ru.newOrder.vehicle}</h3><p><strong>{order.brand} {order.model}</strong> · {generation}</p>
-          <p><Plate>{formatPlate(order.plate)}</Plate></p>
+          <p><OrderPlate value={order.plate} /></p>
           <p>{copy.received(stamp.format(new Date(order.receivedAt)))}</p>
           <p><Badge index={badge[order.status]} /> · {stamp.format(new Date(order.statusChangedAt))}</p>
           <label className="field"><span>{copy.note}</span><textarea value={note} onChange={event => setNote(event.target.value)} /></label>

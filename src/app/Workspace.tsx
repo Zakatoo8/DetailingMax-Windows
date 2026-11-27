@@ -36,16 +36,13 @@ export function Workspace() {
   return <>
     {!welcoming && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
       transition={{ duration: reduced ? .15 : .9 }}>
-      <AnimatePresence initial={false} mode="popLayout">
-        <motion.main className="screen workspace" key={active}
-          initial={{ opacity: 0, y: reduced ? 0 : 12 }} animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduced ? .15 : .55, ease: [.2, .8, .2, 1] }}>
-          {active === 'cars' ? <Cars revision={revision} newId={newId} accept={() => changeOrder(true)} /> : <>
-            <h1>{ru.headings[active]}</h1>
-            <div className="empty-state">{ru.empty[active]}</div>
-          </>}
-        </motion.main>
-      </AnimatePresence>
+      <main className="screen workspace">
+        <div hidden={active !== 'cars'} className="h-full"><Cars revision={revision} newId={newId} accept={() => changeOrder(true)} /></div>
+        {active !== 'cars' && <>
+          <h1>{ru.headings[active]}</h1>
+          <div className="empty-state">{ru.empty[active]}</div>
+        </>}
+      </main>
       <Dock active={active} onChange={select} onAdd={() => changeOrder(true)} animated />
       {orderOpen && <Suspense fallback={null}><NewOrder onClose={() => changeOrder(false)} onCreated={id => {
         setNewId(id)

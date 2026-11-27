@@ -1,12 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Badge, Button, Plate, Segmented } from '../../components/ui'
+import { Badge, Button, OrderPlate, Segmented } from '../../components/ui'
 import { orders, type OrderSummary } from '../../db/orders'
 import { getSetting, setSetting } from '../../db/settings'
 import { ru } from '../../i18n/ru'
 import { formatMoney } from '../../lib/money'
-import { formatPlate } from '../../lib/plate'
 import { formatGeneration } from '../../lib/catalog'
 import { filterOrders, type StatusFilter } from './car-search'
 import './cars.css'
@@ -73,7 +72,7 @@ export function Cars({ revision, newId, accept }: { revision: number; newId: num
   }
   function content(order: OrderSummary) {
     return <>
-      <div className="car-card-top"><Plate>{formatPlate(order.plate)}</Plate><Badge index={badge[order.status]} /></div>
+      <div className="car-card-top"><OrderPlate value={order.plate} /><Badge index={badge[order.status]} /></div>
       <div className="car-identity"><strong>{order.brand} {order.model}</strong><small>{generationText(order)}</small></div>
       <div className="car-card-bottom"><span>{order.name}</span><b>{formatMoney(order.total)}</b></div>
     </>

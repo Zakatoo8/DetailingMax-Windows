@@ -70,3 +70,7 @@ h1 { font-size:34px; font-weight:800; letter-spacing:-.025em; margin-bottom:22px
 .load-track { position:absolute;bottom:80px;width:170px;height:2px;background:var(--b);border-radius:2px;overflow:hidden; }
 .load-track div { height:100%;background:var(--a);transform-origin:left; }
 .name-form input:focus-visible { outline:none;border-bottom-width:2px; }
+
+.order-registration { display:inline-flex;align-items:stretch;align-self:start;border:1px solid var(--t);border-radius:6px;background:var(--bg);color:var(--t);white-space:nowrap;font-size:13px;font-weight:800;line-height:1.25;letter-spacing:.055em;font-variant-numeric:tabular-nums; }
+.order-registration > span { padding:4px 7px; }
+.order-registration .order-registration-region { border-left:1px solid var(--b);letter-spacing:.035em; }
