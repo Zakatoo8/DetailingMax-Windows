@@ -8,8 +8,12 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-rusqlite = { version = "0.38", features = ["bundled"] }
+rusqlite = { version = "0.38", features = ["bundled", "backup", "functions"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 calamine = "0.38"
 csv = "1.4"
+tauri-plugin-dialog = "2"
+
+[dev-dependencies]
+tempfile = "3"

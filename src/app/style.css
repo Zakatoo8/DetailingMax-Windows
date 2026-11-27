@@ -12,6 +12,7 @@
 body { margin:0; font-family:Manrope,"Segoe UI",sans-serif; color:var(--t); background:var(--bg); transition:background .7s,color .7s; }
 button { cursor:pointer; }
 :focus-visible { outline:2px solid var(--a); outline-offset:3px; }
+html[data-reduced-motion="true"] *,html[data-reduced-motion="true"] *::before,html[data-reduced-motion="true"] *::after { animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important; }
 .titlebar { position:relative;z-index:7;pointer-events:auto;display:flex; align-items:center; height:36px; padding:0 16px; border-bottom:1px solid var(--b); color:var(--m); font-size:12px; font-weight:600; gap:8px; transition:border-color .7s; }
 .titlebar span { flex:1; align-self:stretch; display:flex; align-items:center; user-select:none; }
 .titlebar button { padding:4px 6px; border-radius:4px; background:var(--s2); }

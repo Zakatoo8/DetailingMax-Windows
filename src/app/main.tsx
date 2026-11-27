@@ -1,3 +1,4 @@
+import { MotionConfig } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -11,6 +12,8 @@ import '@fontsource/manrope/800.css'
 import { Badge, Button, Card, Dock, Field, Modal, Plate, Segmented, Toast, type Tab } from '../components/ui'
 import { ru } from '../i18n/ru'
 import { resolveTheme } from '../lib/theme'
+import { getSetting, setSetting } from '../db/settings'
+import type { ThemePreference } from '../features/settings/Settings'
 import { Workspace } from './Workspace'
 import './style.css'
 
@@ -18,7 +21,21 @@ const system = matchMedia('(prefers-color-scheme: dark)')
 const windowApi = isTauri() ? getCurrentWindow() : null
 
 function App() {
-  const [preference, setPreference] = useState(() => localStorage.getItem('theme'))
+  const [preference, setPreference] = useState<ThemePreference>(() => {
+    const saved = localStorage.getItem('theme')
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
+  })
+  const [reduced, setReduced] = useState(false)
+  useEffect(() => {
+    if (!isTauri()) return
+    let live = true
+    Promise.all([getSetting('theme'), getSetting('reduced_motion')]).then(([theme, motion]) => {
+      if (!live) return
+      if (theme === 'light' || theme === 'dark' || theme === 'system') setPreference(theme)
+      setReduced(motion === '1')
+    }, console.error)
+    return () => { live = false }
+  }, [])
   const [systemDark, setSystemDark] = useState(system.matches)
   const theme = resolveTheme(preference, systemDark)
   useEffect(() => {
@@ -27,12 +44,18 @@ function App() {
     return () => system.removeEventListener('change', update)
   }, [])
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
-  function toggle() {
-    const next = theme === 'dark' ? 'light' : 'dark'
+  useEffect(() => { document.documentElement.dataset.reducedMotion = String(reduced) }, [reduced])
+  function changeTheme(next: ThemePreference) {
     localStorage.setItem('theme', next)
     setPreference(next)
+    if (isTauri()) void setSetting('theme', next).catch(console.error)
   }
-  return <>
+  function changeReduced(next: boolean) {
+    setReduced(next)
+    if (isTauri()) void setSetting('reduced_motion', next ? '1' : '0').catch(console.error)
+  }
+  function toggle() { changeTheme(theme === 'dark' ? 'light' : 'dark') }
+  return <MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
     <header className="titlebar">
       <span data-tauri-drag-region>DetailingMax</span>
       <button onClick={toggle} aria-label={ru.theme}>{theme === 'dark' ? ru.dark : ru.light}</button>
@@ -42,8 +65,9 @@ function App() {
         <button aria-label={ru.close} onClick={() => void windowApi.close()}><X size={14} /></button>
       </>}
     </header>
-    {import.meta.env.DEV && location.pathname === '/dev' ? <Gallery /> : <Workspace />}
-  </>
+    {import.meta.env.DEV && location.pathname === '/dev' ? <Gallery /> : <Workspace theme={preference} onTheme={changeTheme} reduced={reduced}
+      onReduced={changeReduced} onToggleTheme={toggle} />}
+  </MotionConfig>
 }
 
 function Gallery() {

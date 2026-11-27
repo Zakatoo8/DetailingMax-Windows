@@ -1,12 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod appointments;
+mod backup;
 #[cfg(debug_assertions)]
 mod demo;
 mod inventory;
 mod migrations;
 mod new_order;
 mod order_workspace;
+mod preferences;
 mod price_import;
 mod repositories;
 mod settings;
@@ -23,6 +25,11 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(settings::Settings::default())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            backup::schedule(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             settings::get_welcome_name,
             settings::get_setting,
@@ -54,6 +61,13 @@ fn main() {
             appointments::delete_appointment,
             appointments::update_client,
             appointments::delete_client,
+            backup::create_backup,
+            backup::validate_backup,
+            backup::restore_backup,
+            backup::get_app_info,
+            preferences::add_catalog_entry,
+            preferences::delete_catalog_entry,
+            preferences::global_search,
             settings::set_setting
         ])
         .run(context)

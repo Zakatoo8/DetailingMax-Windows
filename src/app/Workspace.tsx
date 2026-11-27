@@ -1,7 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Dock, Toast } from '../components/ui'
-import type { OrderSummary } from '../db/orders'
+import { Dock, Toast, tabs, type Tab } from '../components/ui'
+import { orders, type OrderSummary } from '../db/orders'
+import { getSetting } from '../db/settings'
+import type { SearchHit } from '../db/preferences'
+import type { Section, SettingsProps } from '../features/settings/Settings'
 import type { ClientPrefill } from '../features/clients/Clients'
 import '../features/inventory/inventory.css'
 import { Cars } from '../features/cars/Cars'
@@ -14,11 +17,16 @@ const Calendar = lazy(() => import('../features/calendar/Calendar').then(module 
 const Clients = lazy(() => import('../features/clients/Clients').then(module => ({default:module.Clients})))
 const OrderDetails = lazy(() => import('../features/cars/OrderDetails'))
 const Inventory = lazy(() => import('../features/inventory/Inventory').then(module => ({ default: module.Inventory })))
-const ServiceSettings = lazy(() => import('../features/inventory/Inventory').then(module => ({ default: module.ServiceSettings })))
+const Settings = lazy(() => import('../features/settings/Settings').then(module => ({default:module.Settings})))
+const CommandSearch = lazy(() => import('../features/settings/CommandSearch').then(module => ({default:module.CommandSearch})))
 const NewOrder = lazy(() => import('../features/orders/NewOrder'))
 
-export function Workspace() {
+export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleTheme:()=>void}) {
   const [welcoming, setWelcoming] = useState(true)
+  const [searchOpen,setSearchOpen] = useState(false)
+  const [searchTarget,setSearchTarget] = useState<SearchHit>()
+  const [section,setSection] = useState<Section>()
+  const [searchError,setSearchError] = useState('')
   const [detail, setDetail] = useState<OrderSummary>()
   const [prefill, setPrefill] = useState<ClientPrefill>()
   const [revision, setRevision] = useState(0)
@@ -29,15 +37,19 @@ export function Workspace() {
     const timeout = setTimeout(() => setNotice(0), 2200)
     return () => clearTimeout(timeout)
   }, [notice])
-  const finish = useCallback(() => setWelcoming(false), [])
   const { active, orderOpen, select, changeOrder } = useNavigation()
+  const finish = useCallback(() => {
+    void getSetting('startup_tab').then(tab=>{if(tabs.includes(tab as Tab))select(tab as Tab)},()=>{}).finally(()=>setWelcoming(false))
+  }, [select])
   const reduced = useReducedMotion()
   useEffect(() => {
     if (welcoming) return
     function onKey(event: KeyboardEvent) {
       if (event.ctrlKey && event.code === 'KeyN') {
         event.preventDefault()
-        changeOrder(true)
+        if (!document.querySelector('[role="dialog"]')) changeOrder(true)
+      } else if(event.ctrlKey && event.code==='KeyK' && !document.querySelector('[role="dialog"]')) {
+        event.preventDefault();setSearchOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -48,14 +60,14 @@ export function Workspace() {
       transition={{ duration: reduced ? .15 : .9 }}>
       <main className="screen workspace">
         <div hidden={active !== 'cars'} className="h-full"><Cars revision={revision} newId={newId} accept={() => changeOrder(true)} /></div>
-        {active === 'goods' && <Suspense fallback={null}><Inventory /></Suspense>}
-        {active === 'settings' && <><h1>{ru.settings}</h1><Suspense fallback={null}><ServiceSettings /></Suspense></>}
+        {active === 'goods' && <Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined} /></Suspense>}
+        {active === 'settings' && <Suspense fallback={null}><Settings {...settings} target={section} /></Suspense>}
         {active === 'calendar' && <Suspense fallback={null}><Calendar onOrder={setDetail} /></Suspense>}
-        {active === 'clients' && <Suspense fallback={null}><Clients revision={revision} onOrder={setDetail}
+        {active === 'clients' && <Suspense fallback={null}><Clients targetId={searchTarget?.kind==='client'?searchTarget.id:undefined} onTargetHandled={()=>setSearchTarget(undefined)} revision={revision} onOrder={setDetail}
           onNew={draft=>{setPrefill(draft);changeOrder(true)}} /></Suspense>}
       </main>
       <Dock active={active} onChange={select} onAdd={() => changeOrder(true)} animated />
-      {orderOpen && <Suspense fallback={null}><NewOrder prefill={prefill} onServices={() => { setPrefill(undefined);changeOrder(false); select('settings') }} onClose={() => {setPrefill(undefined);changeOrder(false)}} onCreated={id => {
+      {orderOpen && <Suspense fallback={null}><NewOrder prefill={prefill} onServices={() => { setPrefill(undefined);changeOrder(false); setSection('services'); select('settings') }} onClose={() => {setPrefill(undefined);changeOrder(false)}} onCreated={id => {
         setPrefill(undefined)
         setNewId(id)
         changeOrder(false)
@@ -65,6 +77,24 @@ export function Workspace() {
       }} /></Suspense>}
       {detail&&<Suspense fallback={null}><OrderDetails order={detail} onClose={()=>setDetail(undefined)}
         onSaved={()=>{setDetail(undefined);setRevision(n=>n+1)}} /></Suspense>}
+      {searchOpen&&<Suspense fallback={null}><CommandSearch onClose={()=>setSearchOpen(false)} onAction={action=>{
+        setSearchOpen(false);setSearchTarget(undefined)
+        if(action==='new')changeOrder(true)
+        else if(action==='theme')onToggleTheme()
+        else {setSection(undefined);select(action)}
+      }} onHit={hit=>{
+        setSearchOpen(false);setSearchTarget(hit)
+        if(hit.kind==='client')select('clients')
+        else if(hit.kind==='order'){
+          select('cars');void orders.summaries().then(list=>{
+            const order=list.find(item=>item.id===hit.id)
+            if(order)setDetail(order)
+            else setSearchError('Заказ больше недоступен')
+          },()=>setSearchError('Не удалось открыть заказ'))
+        } else if(hit.kind==='service'){setSection('services');select('settings')}
+        else select('goods')
+      }} /></Suspense>}
+      {searchError&&<Toast>{searchError} <button onClick={()=>setSearchError('')}>{ru.close}</button></Toast>}
       {notice > 0 && <Toast>{ru.newOrder.created}</Toast>}
     </motion.div>}
     <AnimatePresence>{welcoming && <Welcome onFinish={finish} />}</AnimatePresence>

@@ -4,6 +4,7 @@ import { Button, Badge, Modal, Segmented, Toast } from '../../components/ui'
 import { inventory, type ImportReport, type Purchase, type PurchaseStatus } from '../../db/inventory'
 import { products } from '../../db/products'
 import { services } from '../../db/services'
+import type { SearchHit } from '../../db/preferences'
 import { getSetting } from '../../db/settings'
 import type { Product,Service,SpecialOrderProduct } from '../../db/records'
 import { formatMoney } from '../../lib/money'
@@ -26,7 +27,7 @@ function matches(query:string, value:string) {
   return !keys.length||keys.some(key=>haystack.some(text=>text.includes(key)))
 }
 
-export function Inventory() {
+export function Inventory({target}:{target?:SearchHit} = {}) {
   const [tab,setTab]=useState('В наличии')
   const [stock,setStock]=useState<Product[]>([])
   const [special,setSpecial]=useState<SpecialOrderProduct[]>([])
@@ -47,6 +48,7 @@ export function Inventory() {
   const fileInput=useRef<HTMLInputElement>(null)
   const scroller=useRef<HTMLDivElement>(null)
   const stockTab=tab==='В наличии'
+  useEffect(()=>{if(target){setTab(target.kind==='special'?'Под заказ':'В наличии');setCategory('');setQuery(target.name);scroller.current?.scrollTo(0,0)}},[target])
   useEffect(()=>{
     let alive=true
     Promise.all([products.list(),products.listSpecialOrders(),inventory.purchases(),getSetting('stock_threshold')]).then(([a,b,c,d])=>{

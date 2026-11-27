@@ -13,7 +13,7 @@ import './clients.css'
 
 export type ClientPrefill={client:Client;vehicles:Vehicle[]}
 
-export function Clients({revision,onOrder,onNew}:{revision:number;onOrder:(order:OrderSummary)=>void;onNew:(prefill:ClientPrefill)=>void}){
+export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revision:number;targetId?:number;onTargetHandled:()=>void;onOrder:(order:OrderSummary)=>void;onNew:(prefill:ClientPrefill)=>void}){
   const [entries,setEntries]=useState<ClientSummary[]>()
   const [query,setQuery]=useState('')
   const [sort,setSort]=useState('date')
@@ -28,6 +28,7 @@ export function Clients({revision,onOrder,onNew}:{revision:number;onOrder:(order
     },()=>{if(alive)setError('Не удалось загрузить клиентов.')})
     return()=>{alive=false}
   },[revision,localRevision])
+  useEffect(()=>{if(targetId&&entries){setSelected(entries.find(entry=>entry.client.id===targetId));onTargetHandled()}},[targetId,entries,onTargetHandled])
   const filtered=useMemo(()=>(entries??[]).filter(entry=>matchesClient(entry,query)).sort((a,b)=>
     (sort==='total'?b.total-a.total:sort==='date'?(b.orders[0]?.receivedAt??'').localeCompare(a.orders[0]?.receivedAt??''):0)
     || a.client.name.localeCompare(b.client.name,'ru')),[entries,query,sort])

@@ -17,30 +17,38 @@ pub(crate) fn with_db<T>(
     app: &AppHandle,
     operation: impl FnOnce(&Connection) -> rusqlite::Result<T>,
 ) -> Result<T, String> {
+    with_db_mut(app, |db| operation(db))
+}
+
+pub(crate) fn data_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    if cfg!(debug_assertions) {
+        if let Some(path) = std::env::var_os("DETAILINGMAX_TEST_DATA") {
+            return Ok(path.into());
+        }
+    }
+    app.path().app_data_dir().map_err(|e| {
+        eprintln!("{e}");
+        "Не удалось найти папку данных.".to_owned()
+    })
+}
+
+pub(crate) fn with_db_mut<T>(
+    app: &AppHandle,
+    operation: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
+) -> Result<T, String> {
     let state = app.state::<Settings>();
     let mut connection = state.0.lock().map_err(|e| {
         eprintln!("{e}");
         "База данных недоступна.".to_owned()
     })?;
     if connection.is_none() {
-        let path = if cfg!(debug_assertions) {
-            std::env::var_os("DETAILINGMAX_TEST_DATA").map(std::path::PathBuf::from)
-        } else {
-            None
-        };
-        let path = match path {
-            Some(path) => path,
-            None => app.path().app_data_dir().map_err(|e| {
-                eprintln!("{e}");
-                "Не удалось найти папку данных.".to_owned()
-            })?,
-        };
+        let path = data_dir(app)?;
         *connection = Some(open(&path).map_err(|e| {
             eprintln!("{e}");
             "Не удалось открыть базу данных.".to_owned()
         })?);
     }
-    operation(connection.as_ref().expect("initialized connection")).map_err(|e| {
+    operation(connection.as_mut().expect("initialized connection")).map_err(|e| {
         eprintln!("{e}");
         "Не удалось выполнить операцию с базой данных.".to_owned()
     })

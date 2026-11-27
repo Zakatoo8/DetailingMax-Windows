@@ -4,7 +4,7 @@ use serde::Deserialize;
 const INITIAL_SCHEMA: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const DOMAIN_SCHEMA: &str = include_str!("migrations/002_domain.sql");
 const CATALOG: &str = include_str!("../../src/lib/vehicle-catalog.json");
-const LATEST: u32 = 3;
+pub(crate) const LATEST: u32 = 3;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
 
