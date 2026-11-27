@@ -5,8 +5,6 @@ export type HeadingLevel = 0 | 1 | 2 | 3
 export interface PriceHeading {
   key: string
   title: string
-  label: string
-  description: string
   level: HeadingLevel
   known: boolean
   sourceRow: number

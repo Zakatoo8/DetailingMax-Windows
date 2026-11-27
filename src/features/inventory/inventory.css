@@ -46,9 +46,42 @@
 .supplier-menu {position:relative}
 .supplier-menu summary {list-style:none;cursor:pointer;border:1px solid var(--b);border-radius:12px;padding:7px 12px;font-weight:700}
 .supplier-menu .btn {position:absolute;right:0;top:calc(100% + 6px);white-space:nowrap;background:var(--s);z-index:2}
+.supplier-toolbar {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.supplier-toolbar p {margin:0;margin-inline-end:auto;font-size:13px}
+.supplier-toolbar .inventory-drop {font-size:12px;padding:7px 10px}
+.supplier-search {margin:0}
+.supplier-search input {width:min(340px,100%)}
+.supplier-chips {display:flex;gap:7px;overflow:auto;scrollbar-width:thin;padding:2px 1px 6px}
+.supplier-chips button {display:inline-flex;align-items:center;gap:7px;flex:none;white-space:nowrap;padding:6px 10px;border:1px solid var(--b);border-radius:20px;background:var(--s);font-size:12px;font-weight:650}
+.supplier-chips button[aria-pressed=true] {background:var(--t);color:var(--bg)}
+.supplier-chips small {opacity:.65;font-variant-numeric:tabular-nums}
+.supplier-list {padding:1px 4px 1px 1px}
+.supplier-list-row {padding-bottom:6px}
+.supplier-catalog-heading {padding:8px 2px 3px;color:var(--m);font-size:12px;overflow-wrap:anywhere}
+.supplier-catalog-heading strong {font-weight:700}
+.supplier-catalog-heading[data-level="0"] {font-size:16px;color:var(--t);padding-top:12px}
+.supplier-catalog-heading[data-level="2"] {font-size:11px;padding-top:5px}
+.supplier-catalog-heading small {display:block;margin-top:3px;color:var(--m);font-size:11px}
+.supplier-item {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(92px,auto);align-items:center;gap:12px;width:100%;min-height:44px;text-align:left;padding:9px 14px;border:1px solid var(--b);border-radius:12px;background:var(--s);font-size:14px;font-weight:600}
+.supplier-item:hover {border-color:var(--a)}
+.supplier-item strong {overflow-wrap:anywhere;font-weight:600}
+.supplier-item[data-animate=true] {animation:supplier-item-in .5s var(--ease) both}
+@keyframes supplier-item-in {from {opacity:0;transform:translateX(16px)}}
+.supplier-retail {justify-self:end;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.supplier-stock {border-radius:20px;background:var(--s2);color:var(--m);padding:3px 8px;font-size:11px;white-space:nowrap}
+.supplier-stock[data-stock=yes] {color:var(--ok)}
+.supplier-item-detail dl {margin:0 0 18px}
+.supplier-item-detail dl div {display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--b);font-size:13px}
+.supplier-item-detail dt {color:var(--m)}
+.supplier-item-detail dd {margin:0;font-weight:700;text-align:right}
 @media(max-width:650px) {
   .supplier-structure {grid-template-columns:1fr}
   .supplier-headings,.supplier-tree {max-height:24vh}
+  .supplier-item {gap:6px;grid-template-columns:minmax(0,1fr) auto auto;padding:8px 9px;font-size:12px}
+  .supplier-stock {padding-inline:5px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .supplier-item[data-animate=true] {animation:none}
 }
 .inventory-mapping {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .inventory-mapping label {display:grid;gap:5px;font-size:12px;color:var(--muted-ink)}

@@ -48,10 +48,14 @@ export interface SpecialOrderProduct {
   id: number
   sku: string | null
   name: string
-  category: string
+  section: string
+  subsection: string
+  detailSection: string
+  shortName: string
+  supplierStock: number | null
+  cost: number | null
   price: number | null
   availability: string
-  updatedAt: string
 }
 
 export interface CatalogEntry {

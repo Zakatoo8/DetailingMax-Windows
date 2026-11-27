@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Modal } from '../../components/ui'
 import { formatPriceDate, supplierPrice, type HeadingLevel, type SupplierPreview } from '../../db/supplier-price'
 import { ru } from '../../i18n/ru'
+import { splitHeading } from './supplier-catalog'
 
 const copy = ru.supplierPrice
 const levels = [0, 1, 2, 3] as const
@@ -41,6 +42,7 @@ export function SupplierImport({ file, onClose, onFallback, onImported }: {
 
   const headings = (preview?.headings ?? []).map(heading => ({
     ...heading,
+    ...splitHeading(heading.title),
     level: overrides[heading.key] ?? heading.level,
   }))
   const showStructure = !reviewed && headings.some(heading => !heading.known)

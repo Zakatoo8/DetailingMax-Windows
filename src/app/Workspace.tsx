@@ -6,6 +6,7 @@ import { getSetting } from '../db/settings'
 import type { SearchHit } from '../db/preferences'
 import type { Section, SettingsProps } from '../features/settings/Settings'
 import type { ClientPrefill } from '../features/clients/Clients'
+import type { Choice } from '../features/orders/order-draft'
 import '../features/inventory/inventory.css'
 import { Cars } from '../features/cars/Cars'
 import '../features/orders/order.css'
@@ -33,6 +34,7 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
   const [searchError,setSearchError] = useState('')
   const [detail, setDetail] = useState<OrderSummary>()
   const [prefill, setPrefill] = useState<ClientPrefill>()
+  const [initialItem, setInitialItem] = useState<Choice>()
   const [revision, setRevision] = useState(0)
   const [newId, setNewId] = useState<number | null>(null)
   const [notice, setNotice] = useState(0)
@@ -67,15 +69,22 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
       transition={{ duration: reduced ? .15 : .9 }}>
       <main className="screen workspace">
         <div hidden={active !== 'cars'} className="h-full"><Cars revision={revision} newId={newId} /></div>
-        {active === 'goods' && <Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined} /></Suspense>}
+        {active === 'goods' && <Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined}
+          onAddToOrder={item => {
+            setInitialItem({ source: 'special', id: item.id, name: item.name, defaultPrice: item.price })
+            changeOrder(true)
+          }} /></Suspense>}
         {active === 'settings' && <Suspense fallback={null}><Settings key={settingsVisit} {...settings} onDiagnostics={()=>setDiagnosticsOpen(true)} target={section} onTargetHandled={() => setSection(undefined)} /></Suspense>}
         {active === 'calendar' && <Suspense fallback={null}><Calendar onOrder={setDetail} /></Suspense>}
         {active === 'clients' && <Suspense fallback={null}><Clients targetId={searchTarget?.kind==='client'?searchTarget.id:undefined} onTargetHandled={()=>setSearchTarget(undefined)} revision={revision} onOrder={setDetail}
           onNew={draft=>{setPrefill(draft);changeOrder(true)}} /></Suspense>}
       </main>
       <Dock active={active} onChange={tab => { setSection(undefined); if (tab === 'settings') setSettingsVisit(value => value + 1); select(tab) }} onAdd={() => changeOrder(true)} animated />
-      {orderOpen && <Suspense fallback={null}><NewOrder prefill={prefill} onServices={() => { setPrefill(undefined);changeOrder(false); setSection('services'); select('settings') }} onClose={() => {setPrefill(undefined);changeOrder(false)}} onCreated={id => {
+      {orderOpen && <Suspense fallback={null}><NewOrder prefill={prefill} initialItem={initialItem}
+        onServices={() => { setPrefill(undefined);setInitialItem(undefined);changeOrder(false);setSection('services');select('settings') }}
+        onClose={() => {setPrefill(undefined);setInitialItem(undefined);changeOrder(false)}} onCreated={id => {
         setPrefill(undefined)
+        setInitialItem(undefined)
         setNewId(id)
         changeOrder(false)
         select('cars')

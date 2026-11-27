@@ -20,7 +20,15 @@ import { useCatalogOptions, useOrderChoices } from './use-order-catalog'
 const copy = ru.newOrder
 const initial: OrderFields = { name: '', phone: '', brandId: '', modelId: '', generationId: '', plate: '' }
 
-export default function NewOrder({ onClose, onCreated, onServices, prefill }: { onClose: () => void; onCreated: (id: number) => void; onServices: () => void;prefill?:ClientPrefill }) {
+function orderLine(choice: Choice): Line {
+  return { ...choice, quantity: 1, completed: false,
+    priceText: choice.source === 'custom' || choice.defaultPrice === null ? '' : formatMoneyNumber(choice.defaultPrice) }
+}
+
+export default function NewOrder({ onClose, onCreated, onServices, prefill, initialItem }: {
+  onClose: () => void; onCreated: (id: number) => void; onServices: () => void
+  prefill?: ClientPrefill; initialItem?: Choice
+}) {
   const { register, control, setValue, resetField, handleSubmit, formState } = useForm<OrderFields>({
     resolver: zodResolver(orderFields), defaultValues: prefill ? {...initial,name:prefill.client.name,phone:formatPhone(prefill.client.phone)} : initial, mode: 'onSubmit', reValidateMode: 'onChange', shouldFocusError: false,
   })
@@ -34,7 +42,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
   const models = useCatalogOptions(brandId)
   const generations = useCatalogOptions(modelId)
   const { choices, loadingChoices, catalogError } = useOrderChoices()
-  const [items, setItems] = useState<Line[]>([])
+  const [items, setItems] = useState<Line[]>(() => initialItem ? [orderLine(initialItem)] : [])
   const [client, setClient] = useState<Client | null>(null)
   const [dismissedPhone, setDismissedPhone] = useState<string>()
   const [lookupError, setLookupError] = useState(false)
@@ -87,7 +95,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill }: { 
   function add(choice: Choice) {
     setItems(previous => previous.some(line => sameChoice(line, choice))
       ? previous.map(line => sameChoice(line, choice) ? { ...line, quantity: Math.min(Number.MAX_SAFE_INTEGER, line.quantity + 1) } : line)
-      : [...previous, { ...choice, priceText: choice.source === 'custom' || choice.defaultPrice === null ? '' : formatMoneyNumber(choice.defaultPrice), quantity: 1, completed: false }])
+      : [...previous, orderLine(choice)])
   }
 
   function select(field: 'brandId' | 'modelId' | 'generationId', id: string) {

@@ -22,8 +22,6 @@ static RETAIL_FORMULA: LazyLock<Regex> = LazyLock::new(|| {
 pub struct Heading {
     pub key: String,
     pub title: String,
-    pub label: String,
-    pub description: String,
     pub level: u8,
     pub known: bool,
     pub source_row: u32,
@@ -250,26 +248,6 @@ pub fn short_name(name: &str, section: &str) -> String {
     }
 }
 
-fn heading_label(title: &str) -> (String, String) {
-    if title.chars().count() > 40 {
-        if let Some((label, description)) = title.split_once('.') {
-            let label = if label.contains('(') && !label.contains(')') {
-                format!("{label})")
-            } else {
-                label.to_string()
-            };
-            return (label, description.trim().to_owned());
-        }
-        if let Some((label, description)) = title.split_once('(') {
-            return (
-                label.trim().to_owned(),
-                description.trim_end_matches(')').to_owned(),
-            );
-        }
-    }
-    (title.to_owned(), String::new())
-}
-
 fn level(title: &str, style: Style, parent: &str, first: bool) -> u8 {
     let title = key(title);
     if first
@@ -448,12 +426,9 @@ pub fn parse(filename: &str, bytes: Vec<u8>) -> Result<Parsed, String> {
             if level == 1 {
                 parent = key(&name);
             }
-            let (label, description) = heading_label(&name);
             result.headings.push(Heading {
                 key: key(&name),
                 title: name,
-                label,
-                description,
                 level,
                 known: false,
                 source_row,
