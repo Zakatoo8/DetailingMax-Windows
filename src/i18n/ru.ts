@@ -1,5 +1,12 @@
 export const ru = {
   runtimeError: { title: 'Что-то пошло не так', body: 'Перезапустите DetailingMax, чтобы продолжить работу.', restart: 'Перезапустить приложение', restartError: 'Закройте и запустите приложение вручную.' },
+  monthCalendar: {
+    weekdays: ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'],
+    selected: 'Выбранный день', empty: 'На этот день пока нет записей.',
+    newEntry: 'Новая запись', openDay: 'Открыть день', scheduled: 'Запланировано',
+    dayLabel: (date: string, count: number) => count ? `${date}, записей: ${count}` : date,
+    statuses: { in_progress: 'В работе', ready: 'Готов', archived: 'Архив' },
+  },
   settingsCopy: { reducedMotion: 'Упрощённая анимация', reducedMotionDetail: 'Отключает плавные эффекты. Включайте, если ноутбук работает медленно.' },
   carsScreen: {
     firstOrder: 'Нажмите «+» внизу, чтобы принять первый автомобиль.',

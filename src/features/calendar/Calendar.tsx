@@ -6,8 +6,9 @@ import { clients } from '../../db/clients'
 import { vehicles } from '../../db/vehicles'
 import { orders,type OrderSummary } from '../../db/orders'
 import type { Client,Vehicle } from '../../db/records'
+import { CalendarMonth } from './CalendarMonth'
 import { AppointmentEditor } from './AppointmentEditor'
-import { addDays,dateBounds,localDate,localTime,weekStart,type Period } from './date'
+import { addDays,dateBounds,dayStart,localDate,localTime,monthGrid,type Period } from './date'
 import './calendar.css'
 
 const labels=['День','Неделя','Месяц'] as const
@@ -17,6 +18,7 @@ const monthName=new Intl.DateTimeFormat('ru-RU',{year:'numeric',month:'long'})
 const dayName=new Intl.DateTimeFormat('ru-RU',{month:'long',day:'numeric'})
 export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
   const [period,setPeriod]=useState<Period>('week')
+  const [monthSelection,setMonthSelection]=useState<Date>()
   const [date,setDate]=useState(()=>new Date())
   const [direction,setDirection]=useState(0)
   const [events,setEvents]=useState<Appointment[]>([])
@@ -26,7 +28,9 @@ export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
   const [editor,setEditor]=useState<{day:Date;entry?:Appointment}>()
   const reduced=useReducedMotion()
   const [start,end]=dateBounds(date,period)
-  const startKey=start.getTime(),endKey=end.getTime()
+  const monthDays=period==='month'?monthGrid(date):[]
+  const startKey=(monthDays[0]??start).getTime()
+  const endKey=(monthDays.length?addDays(monthDays[41],1):end).getTime()
   useEffect(()=>{
     let live=true
     Promise.all([appointments.list(new Date(startKey),new Date(endKey)),clients.list(),vehicles.list(),orders.summaries()])
@@ -36,34 +40,37 @@ export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
   },[startKey,endKey,revision])
   function move(by:number){
     setDirection(by)
+    setMonthSelection(undefined)
     setDate(current=>period==='month'?new Date(current.getFullYear(),current.getMonth()+by,1):addDays(current,by*(period==='week'?7:1)))
   }
   const today=localDate(new Date())
   function list(day:Date){
-    return events.filter(event=>new Date(event.startsAt)<addDays(day,1)&&new Date(new Date(event.startsAt).getTime()+event.durationMinutes*60000)>day)
+    const start = dayStart(day)
+    return events.filter(event=>new Date(event.startsAt)<addDays(start,1)&&new Date(new Date(event.startsAt).getTime()+event.durationMinutes*60000)>start)
   }
   function entry(event:Appointment){
     return <button className="calendar-event" key={event.id} onClick={()=>setEditor({day:new Date(event.startsAt),entry:event})}>
       {event.name} · {event.brand} {event.model}<small>{localTime(new Date(event.startsAt))}{event.comment&&' · '+event.comment}</small></button>
   }
   const span=period==='day'?dayName.format(start):period==='week'?dayName.format(start)+' — '+dayName.format(addDays(end,-1)):monthName.format(start)
-  const days=period==='month'?Array.from({length:42},(_,i)=>addDays(weekStart(start),i)):Array.from({length:7},(_,i)=>addDays(start,i))
+  const days=period==='month'?monthDays:Array.from({length:7},(_,i)=>addDays(start,i))
   return <div className="calendar-page">
     <div className="cars-header"><h1>Календарь</h1><Segmented options={labels} value={labels[periods.indexOf(period)]}
       label="Период календаря" onChange={value=>{setDirection(0);setPeriod(periods[labels.indexOf(value as typeof labels[number])])}}/>
       <Button onClick={()=>setEditor({day:date})} disabled={!directory}>Новая запись</Button></div>
     <div className="calendar-period"><Button ghost aria-label="Предыдущий период" onClick={()=>move(-1)}>‹</Button>
       <strong>{span}</strong><Button ghost aria-label="Следующий период" onClick={()=>move(1)}>›</Button>
-      <Button ghost onClick={()=>{setDirection(0);setDate(new Date())}}>Сегодня</Button></div>
+      <Button ghost onClick={()=>{setDirection(0);setMonthSelection(undefined);setDate(new Date())}}>Сегодня</Button></div>
     {error&&<p role="alert" className="order-error">{error}</p>}
     <motion.div className="calendar-scroll" key={period+startKey} initial={{x:reduced?0:direction*14,opacity:direction?0:.85}}
       animate={{x:0,opacity:1}} transition={{duration:reduced?0:.45,ease:[.2,.8,.2,1]}}>
       {period==='week'?<div className="calendar-week">{days.map(day=><section key={localDate(day)} data-today={localDate(day)===today}>
         <button onClick={()=>setEditor({day})} className="calendar-day-heading"><span>{weekdays.format(day)}</span><b>{day.getDate()}</b></button>
         {list(day).map(entry)}
-      </section>)}</div>:period==='month'?<div className="calendar-month">{days.map(day=><button key={localDate(day)} data-today={localDate(day)===today}
-        data-other={day.getMonth()!==date.getMonth()} onClick={()=>{setDate(day);setPeriod('day')}}>
-        <b>{day.getDate()}</b>{list(day).length>0&&<small>● {list(day).length}</small>}</button>)}</div>
+      </section>)}</div>:period==='month'?<CalendarMonth days={days} month={date.getMonth()} selected={monthSelection??date} today={today}
+        list={list} orders={directory?.orders??[]} ready={!!directory} onSelect={setMonthSelection}
+        onOpenDay={day=>{setDirection(0);setDate(day);setPeriod('day')}}
+        onEntry={entry=>setEditor({day:new Date(entry.startsAt),entry})} onNew={day=>setEditor({day})}/>
       :<div className="calendar-hours">{Array.from({length:14},(_,i)=>i+8).map(hour=><div key={hour}>
         <button onClick={()=>setEditor({day:start})}>{String(hour).padStart(2,'0')}:00</button>
         <div>{list(start).filter(item=>Math.max(8,Math.min(21,new Date(item.startsAt).getHours()))===hour).map(entry)}</div>

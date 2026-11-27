@@ -8,6 +8,11 @@ export function dateBounds(date:Date,period:Period,first=1):[Date,Date]{
   if(period==='month')return [new Date(date.getFullYear(),date.getMonth(),1),new Date(date.getFullYear(),date.getMonth()+1,1)]
   return [dayStart(date),addDays(date,1)]
 }
+export function monthGrid(date:Date):Date[]{
+  const [start]=dateBounds(date,'month')
+  const monday=weekStart(start)
+  return Array.from({length:42},(_,i)=>addDays(monday,i))
+}
 export function localDate(date:Date):string{
   const pad=(n:number)=>String(n).padStart(2,'0')
   return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())
