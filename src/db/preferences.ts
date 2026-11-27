@@ -8,6 +8,7 @@ export const preferences={
   backupStatus:()=>invoke<BackupStatus|null>('backup_status'),
   configureBackups:(draft:{enabled:boolean;minutes:number;directory:string})=>invoke<void>('configure_backups',{draft}),
   backupNow:()=>invoke<void>('backup_now'),
+  openAppFolder:(location:'data'|'backup')=>invoke<void>('open_app_folder',{location}),
   info:()=>invoke<{version:string;path:string}>('get_app_info'),
   backup:(path:string)=>invoke<void>('create_backup',{path}),
   checkBackup:(path:string)=>invoke<void>('validate_backup',{path}),

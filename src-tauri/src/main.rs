@@ -88,6 +88,7 @@ fn main() {
             backup::validate_backup,
             backup::restore_backup,
             backup::get_app_info,
+            backup::open_app_folder,
             preferences::add_catalog_entry,
             preferences::delete_catalog_entry,
             preferences::global_search,

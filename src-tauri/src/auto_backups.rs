@@ -27,7 +27,7 @@ pub struct Status {
     enabled: bool,
     minutes: u64,
     directory: String,
-    actual_directory: String,
+    pub(crate) actual_directory: String,
     available: bool,
     last: Option<String>,
     error: bool,

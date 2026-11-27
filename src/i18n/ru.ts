@@ -1,4 +1,9 @@
 export const ru = {
+  about: {
+    title:'О приложении', version:(value:string)=>'Версия '+value+' · Бета',
+    developer:'Разработчик: Александр', customer:'Заказчик: Макс Антонец', custom:'Разработано на заказ',
+    data:'Папка данных', backups:'Папка копий', open:'Открыть папку', openError:'Не удалось открыть папку приложения.',
+  },
   diagnostics: {
     title: 'Диагностика', detailed: 'Подробный журнал',
     detailedInfo: 'Сохраняет события и время операций, чтобы разработчику было проще найти причину ошибки.',
@@ -10,7 +15,6 @@ export const ru = {
     copied: 'Краткий отчёт скопирован.', failure: 'Не удалось выполнить действие с журналом.',
     clearConfirm: 'Очистить журналы?', clearDetail: 'История диагностики будет удалена с этого компьютера.',
     errorExport: 'Сохранить отчёт для разработчика', errorRef: 'Код ошибки: FRONTEND_RUNTIME',
-    versionTitle: (version:string) => 'DetailingMax '+version,
   },
   runtimeError: { title: 'Что-то пошло не так', body: 'Перезапустите DetailingMax, чтобы продолжить работу.', restart: 'Перезапустить приложение', restartError: 'Закройте и запустите приложение вручную.' },
   backupPreferences: {

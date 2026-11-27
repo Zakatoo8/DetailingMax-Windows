@@ -22,3 +22,15 @@
 
 .backup-location > div {min-width:0;overflow-wrap:anywhere}
 .backup-location > button {flex-shrink:0}
+
+.about-card {display:grid;justify-items:center;max-width:620px;margin:0 auto;padding:27px;border:1px solid var(--b);border-radius:20px;background:var(--s);text-align:center}
+.about-mark {width:57px;height:57px;display:grid;place-items:center;margin-bottom:12px;border:1px solid var(--a);border-radius:16px;background:var(--bg);color:var(--accent-ink);font-size:20px;letter-spacing:.08em;font-weight:800}
+.about-card h2 {font-size:27px;font-weight:800;letter-spacing:-.02em}
+.about-version {padding:4px 9px;margin:3px 0 17px;border:1px solid var(--b);border-radius:12px;color:var(--accent-ink);font-weight:700;font-size:12px}
+.about-version:hover {border-color:var(--a)}
+.about-credit {font-size:14px;font-weight:600}
+.about-subtitle {margin:6px 0 18px;color:var(--muted-ink);font-size:13px}
+.about-folders {display:grid;gap:8px;width:100%}
+.about-folders>div {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--b);text-align:left}
+.about-folders small {display:block;color:var(--muted-ink);overflow-wrap:anywhere}
+.about-folders .btn {flex-shrink:0;padding:5px 9px;font-size:12px}

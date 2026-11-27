@@ -1,10 +1,10 @@
-import { useEffect,useRef,useState,type FormEvent } from 'react'
+import { useEffect,useState,type FormEvent } from 'react'
 import { Button,Field,Segmented,Toast,Toggle, type Tab } from '../../components/ui'
 import { getSetting,setSetting } from '../../db/settings'
-import { preferences } from '../../db/preferences'
 import { cleanUserName } from '../../lib/user-name'
 import { ServiceSettings } from '../inventory/Inventory'
 import { ru } from '../../i18n/ru'
+import { About } from './About'
 import { BackupSettings } from './BackupSettings'
 import './settings.css'
 
@@ -18,25 +18,17 @@ const tabs:Record<Tab,string>={cars:'Автомобили',calendar:'Кален�
 
 export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled,onDiagnostics}:SettingsProps&{target?:Section;onTargetHandled:()=>void;onDiagnostics:()=>void}){
   const [section,setSection]=useState<Section>(target??'appearance')
-  const versionClicks=useRef({count:0,last:0})
-  function onVersionClick(){
-    const now=performance.now()
-    const count=now-versionClicks.current.last<650?versionClicks.current.count+1:1
-    versionClicks.current={count:count===5?0:count,last:now}
-    if(count===5)onDiagnostics()
-  }
   const [name,setName]=useState('')
   const [threshold,setThreshold]=useState('2')
   const [startup,setStartup]=useState('cars')
-  const [info,setInfo]=useState<{version:string;path:string}>()
   const [error,setError]=useState('')
   const [toast,setToast]=useState('')
   useEffect(()=>{
     let alive=true
-    Promise.all([getSetting('user_name'),getSetting('stock_threshold'),getSetting('startup_tab'),preferences.info()])
-      .then(([name,threshold,startup,info])=>{
+    Promise.all([getSetting('user_name'),getSetting('stock_threshold'),getSetting('startup_tab')])
+      .then(([name,threshold,startup])=>{
         if(!alive)return
-        setName(name??'');setThreshold(threshold??'2');setStartup(startup??'cars');setInfo(info)
+        setName(name??'');setThreshold(threshold??'2');setStartup(startup??'cars')
       },()=>{if(alive)setError('Не удалось загрузить настройки.')})
     return()=>{alive=false}
   },[])
@@ -70,7 +62,7 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
         </>}
         {section==='services'&&<ServiceSettings/>}
         {section==='backup'&&<BackupSettings/>}
-        {section==='about'&&<div className="settings-tile"><div><button type="button" onClick={onVersionClick}>{ru.diagnostics.versionTitle(info?.version??'')}</button><small>{info?.path}</small></div></div>}
+        {section==='about'&&<About onDiagnostics={onDiagnostics}/>}
       </div>
     </div>
     {toast&&<Toast>{toast}</Toast>}

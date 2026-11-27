@@ -351,35 +351,41 @@ fn write_report(
     integrity: &str,
     db: Option<&Path>,
 ) -> Result<(), Failure> {
-    let mut zip = ZipWriter::new(
-        fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(target)?,
-    );
-    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for (name, value) in [
-        ("system.json", system),
-        ("settings.json", settings),
-        ("recent-actions.json", json!(actions)),
-        ("integrity.json", json!({"result":integrity})),
-    ] {
-        zip.start_file(name, options)?;
-        zip.write_all(&serde_json::to_vec_pretty(&value)?)?;
+    let file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(target)?;
+    let result = (|| -> Result<(), Failure> {
+        let mut zip = ZipWriter::new(file);
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (name, value) in [
+            ("system.json", system),
+            ("settings.json", settings),
+            ("recent-actions.json", json!(actions)),
+            ("integrity.json", json!({"result":integrity})),
+        ] {
+            zip.start_file(name, options)?;
+            zip.write_all(&serde_json::to_vec_pretty(&value)?)?;
+        }
+        for (name, bytes) in logs {
+            zip.start_file(format!("logs/{name}"), options)?;
+            zip.write_all(&bytes)?;
+        }
+        if let Some(db) = db {
+            zip.start_file("private/detailingmax.sqlite3", options)?;
+            std::io::copy(&mut fs::File::open(db)?, &mut zip)?;
+        }
+        zip.finish()?.sync_all()?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(target);
     }
-    for (name, bytes) in logs {
-        zip.start_file(format!("logs/{name}"), options)?;
-        zip.write_all(&bytes)?;
-    }
-    if let Some(db) = db {
-        zip.start_file("private/detailingmax.sqlite3", options)?;
-        std::io::copy(&mut fs::File::open(db)?, &mut zip)?;
-    }
-    zip.finish()?.sync_all()?;
-    Ok(())
+    result
 }
 
-fn explorer(path: &Path, select: bool) -> Result<(), String> {
+pub(crate) fn explorer(path: &Path, select: bool) -> Result<(), String> {
     let mut command = std::process::Command::new("explorer.exe");
     if select {
         command.arg(format!("/select,{}", path.display()));
@@ -494,12 +500,7 @@ fn report(app: &AppHandle, include_database: bool) -> Result<PathBuf, Failure> {
     if let Some(path) = staging {
         let _ = fs::remove_file(path);
     }
-    if let Err(error) = result {
-        if target.exists() {
-            let _ = fs::remove_file(&target);
-        }
-        return Err(error);
-    }
+    result?;
     Ok(target)
 }
 

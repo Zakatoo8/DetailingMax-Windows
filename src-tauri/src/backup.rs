@@ -130,6 +130,23 @@ pub fn get_app_info(app: AppHandle) -> Result<AppInfo, String> {
     })
 }
 
+#[tauri::command]
+pub fn open_app_folder(app: AppHandle, location: String) -> Result<(), String> {
+    let data = data_dir(&app)?;
+    let folder = match location.as_str() {
+        "data" => data,
+        "backup" => crate::auto_backups::backup_status(app)?.map_or_else(
+            || data.join("Backups"),
+            |status| PathBuf::from(status.actual_directory),
+        ),
+        _ => return Err("Неизвестная папка.".into()),
+    };
+    if !folder.is_dir() {
+        return Err("Папка недоступна.".into());
+    }
+    crate::diagnostics::explorer(&folder, false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
