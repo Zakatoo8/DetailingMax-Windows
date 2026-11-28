@@ -90,8 +90,11 @@ async fn read<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn list_order_summaries(app: AppHandle) -> Result<Vec<Summary>, String> {
-    read(app, |db| {
-        let mut statement = db.prepare(
+    read(app, summaries).await
+}
+
+fn summaries(db: &Connection) -> rusqlite::Result<Vec<Summary>> {
+    let mut statement = db.prepare(
             "SELECT o.id, c.name, c.phone, v.plate, b.name, m.name, g.name, g.year_from, g.year_to,
                 o.status, o.received_at, o.status_changed_at, o.note, coalesce(i.total, 0)
              FROM orders o JOIN clients c ON c.id=o.client_id JOIN vehicles v ON v.id=o.vehicle_id
@@ -100,13 +103,25 @@ pub async fn list_order_summaries(app: AppHandle) -> Result<Vec<Summary>, String
              LEFT JOIN (SELECT order_id, sum(price*quantity) AS total FROM order_items GROUP BY order_id) i ON i.order_id=o.id
              ORDER BY o.received_at DESC, o.id DESC",
         )?;
-        let rows = statement.query_map([], |r| Ok(Summary {
-            id:r.get(0)?, name:r.get(1)?, phone:r.get(2)?, plate:r.get(3)?,
-            brand:r.get(4)?, model:r.get(5)?, generation:r.get(6)?, year_from:r.get(7)?,year_to:r.get(8)?,
-            status:r.get(9)?, received_at:r.get(10)?,status_changed_at:r.get(11)?,note:r.get(12)?,total:r.get(13)?,
-        }))?;
-        rows.collect()
-    }).await
+    let rows = statement.query_map([], |r| {
+        Ok(Summary {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            phone: r.get(2)?,
+            plate: r.get(3)?,
+            brand: r.get(4)?,
+            model: r.get(5)?,
+            generation: r.get(6)?,
+            year_from: r.get(7)?,
+            year_to: r.get(8)?,
+            status: r.get(9)?,
+            received_at: r.get(10)?,
+            status_changed_at: r.get(11)?,
+            note: r.get(12)?,
+            total: r.get(13)?,
+        })
+    })?;
+    rows.collect()
 }
 
 fn read_item(r: &Row<'_>) -> rusqlite::Result<Item> {
@@ -359,5 +374,71 @@ mod tests {
             .query_row("SELECT stock FROM products", [], |r| r.get(0))
             .unwrap();
         assert_eq!(stock, 6);
+    }
+
+    #[test]
+    fn large_database_queries_return_complete_results() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;PRAGMA journal_mode=MEMORY;")
+            .unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        let seed_started = std::time::Instant::now();
+        let tx = db.transaction().unwrap();
+        {
+            let mut product = tx
+                .prepare("INSERT INTO products(id,name,stock,sale_price) VALUES(?1,?2,?3,?4)")
+                .unwrap();
+            for id in 1_i64..=50_000 {
+                product
+                    .execute(params![id, format!("Товар {id}"), id % 17, id * 100])
+                    .unwrap();
+            }
+            let mut client = tx
+                .prepare("INSERT INTO clients(id,name,phone) VALUES(?1,?2,?3)")
+                .unwrap();
+            let mut vehicle = tx
+                .prepare("INSERT INTO vehicles(id,client_id,generation_id,plate) VALUES(?1,?1,'lada/2114/I-2001',?2)")
+                .unwrap();
+            let mut order = tx
+                .prepare(
+                    "INSERT INTO orders(id,client_id,vehicle_id,received_at) VALUES(?1,?1,?1,?2)",
+                )
+                .unwrap();
+            let mut item = tx
+                .prepare("INSERT INTO order_items(order_id,kind,name,default_price,price,quantity) VALUES(?1,'custom',?2,10000,10000,1)")
+                .unwrap();
+            for id in 1_i64..=10_000 {
+                client
+                    .execute(params![id, format!("Клиент {id}"), format!("+7{id:010}")])
+                    .unwrap();
+                vehicle
+                    .execute(params![id, format!("ТЕСТ{id:05}")])
+                    .unwrap();
+                order
+                    .execute(params![id, format!("2026-01-01T00:{:02}:00Z", id % 60)])
+                    .unwrap();
+                item.execute(params![id, format!("Работа {id}")]).unwrap();
+            }
+        }
+        tx.commit().unwrap();
+        let seeded_in = seed_started.elapsed();
+        let orders_started = std::time::Instant::now();
+        let all_orders = summaries(&db).unwrap();
+        let orders_in = orders_started.elapsed();
+        let products_started = std::time::Instant::now();
+        let product_count: i64 = db
+            .query_row(
+                "SELECT count(*) FROM products WHERE archived=0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let products_in = products_started.elapsed();
+        assert_eq!(all_orders.len(), 10_000);
+        assert_eq!(product_count, 50_000);
+        assert!(all_orders.iter().all(|order| order.total == 10_000));
+        eprintln!(
+            "large database: seed={seeded_in:?}, summaries={orders_in:?}, product_count={products_in:?}"
+        );
     }
 }

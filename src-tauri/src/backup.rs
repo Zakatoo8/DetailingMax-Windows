@@ -187,5 +187,24 @@ mod tests {
         let bad = dir.path().join("bad.sqlite3");
         fs::write(&bad, b"invalid").unwrap();
         assert!(validate(&bad).is_err());
+
+        let future = dir.path().join("future.sqlite3");
+        let future_db = Connection::open(&future).unwrap();
+        future_db
+            .pragma_update(None, "user_version", crate::migrations::LATEST + 1)
+            .unwrap();
+        drop(future_db);
+        assert!(validate(&future).is_err());
+
+        let incomplete = dir.path().join("incomplete.sqlite3");
+        let incomplete_db = Connection::open(&incomplete).unwrap();
+        incomplete_db
+            .pragma_update(None, "user_version", crate::migrations::LATEST)
+            .unwrap();
+        incomplete_db
+            .execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);")
+            .unwrap();
+        drop(incomplete_db);
+        assert!(validate(&incomplete).is_err());
     }
 }

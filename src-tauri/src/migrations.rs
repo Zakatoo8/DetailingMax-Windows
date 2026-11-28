@@ -32,10 +32,17 @@ struct Generation {
 }
 
 pub fn migrate(db: &mut Connection) -> Result<(), MigrationError> {
+    migrate_to(db, LATEST)
+}
+
+fn migrate_to(db: &mut Connection, target: u32) -> Result<(), MigrationError> {
+    if target > LATEST {
+        return Err("Неизвестная версия схемы DetailingMax.".into());
+    }
     loop {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let current: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if current >= LATEST {
+        if current >= target {
             if current > LATEST {
                 return Err("База данных создана более новой версией DetailingMax.".into());
             }
@@ -154,6 +161,123 @@ mod tests {
                 })
                 .unwrap();
             assert_eq!(value, expected);
+        }
+    }
+
+    #[test]
+    fn upgrades_every_supported_schema_version() {
+        for version in 1..=LATEST {
+            let mut db = Connection::open_in_memory().unwrap();
+            db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+            migrate_to(&mut db, version).unwrap();
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES('migration_probe',?1)",
+                [version.to_string()],
+            )
+            .unwrap();
+            if version >= 2 {
+                db.execute(
+                    "INSERT INTO products(name,stock,sale_price) VALUES('Проверка',7,12500)",
+                    [],
+                )
+                .unwrap();
+            }
+            migrate(&mut db).unwrap();
+            migrate(&mut db).unwrap();
+            let final_version: u32 = db
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .unwrap();
+            let probe: String = db
+                .query_row(
+                    "SELECT value FROM settings WHERE key='migration_probe'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(final_version, LATEST, "исходная версия {version}");
+            assert_eq!(probe, version.to_string());
+            if version >= 2 {
+                let product: (i64, i64) = db
+                    .query_row(
+                        "SELECT stock,sale_price FROM products WHERE name='Проверка'",
+                        [],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .unwrap();
+                assert_eq!(product, (7, 12500));
+            }
+            assert!(!db
+                .prepare("PRAGMA foreign_key_check")
+                .unwrap()
+                .exists([])
+                .unwrap());
+        }
+    }
+
+    #[test]
+    fn legacy_fixture_matches_audited_schema_without_personal_data() {
+        const LEGACY: &str = include_str!("../tests/fixtures/legacy-0.3.1-schema.sql");
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(LEGACY).unwrap();
+        for table in [
+            "clients",
+            "cars",
+            "orders",
+            "products",
+            "order_services",
+            "order_checklist",
+            "order_items",
+            "supplier_orders",
+            "supplier_payments",
+            "app_settings",
+        ] {
+            let exists: i64 = db
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            let rows: i64 = db
+                .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!((exists, rows), (1, 0), "таблица {table}");
+        }
+        for (table, columns) in [
+            ("clients", &["full_name", "phone"][..]),
+            ("cars", &["client_id", "brand", "model", "plate"][..]),
+            (
+                "orders",
+                &[
+                    "bay_number",
+                    "assigned_master",
+                    "date",
+                    "start_time",
+                    "ready_time",
+                    "master_notes",
+                ][..],
+            ),
+            (
+                "products",
+                &[
+                    "purchase_price",
+                    "is_consignment",
+                    "supplier_url",
+                    "is_supplier_item",
+                ][..],
+            ),
+        ] {
+            let mut statement = db.prepare(&format!("PRAGMA table_info({table})")).unwrap();
+            let actual = statement
+                .query_map([], |row| row.get::<_, String>(1))
+                .unwrap()
+                .collect::<rusqlite::Result<std::collections::HashSet<_>>>()
+                .unwrap();
+            for column in columns {
+                assert!(actual.contains(*column), "{table}.{column}");
+            }
         }
     }
 
