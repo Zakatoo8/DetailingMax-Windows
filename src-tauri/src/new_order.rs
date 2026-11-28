@@ -126,18 +126,27 @@ fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
         [&input.phone],
         |row| row.get(0),
     )?;
-    let existing: Option<(i64, String)> = tx
+    tx.execute(
+        "UPDATE clients SET archived=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1",
+        [client_id],
+    )?;
+    let existing: Option<(i64, String, i64)> = tx
         .query_row(
-            "SELECT id, generation_id FROM vehicles WHERE plate=?1",
+            "SELECT id,generation_id,client_id FROM vehicles WHERE plate=?1",
             [&input.plate],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
     let vehicle_id = match existing {
-        Some((id, generation)) if generation == input.generation_id => id,
+        Some((id, generation, owner))
+            if generation == input.generation_id && owner == client_id =>
+        {
+            tx.execute("UPDATE vehicles SET archived=0 WHERE id=?1", [id])?;
+            id
+        }
         Some(_) => {
             return Err(SaveError::Invalid(
-                "Этот госномер уже связан с другим автомобилем.",
+                "Этот госномер уже связан с другим владельцем или автомобилем.",
             ))
         }
         None => {
@@ -266,7 +275,7 @@ mod tests {
                 name: None,
                 id: 1,
                 quantity: 3,
-                price: 100_00,
+                price: 10_000,
                 completed: true,
             }],
         }
@@ -287,7 +296,7 @@ mod tests {
             "SELECT default_price, price, quantity, completed FROM order_items WHERE order_id=?1",
             [order], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)),
         ).unwrap();
-        assert_eq!(item, (9999, 100_00, 3, true));
+        assert_eq!(item, (9999, 10_000, 3, true));
         assert_eq!(
             db.query_row("SELECT stock FROM products", [], |row| row.get::<_, i64>(0))
                 .unwrap(),

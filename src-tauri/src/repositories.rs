@@ -45,6 +45,7 @@ record!(Client,
     notes: String,
     created_at: String,
     updated_at: String,
+    archived: bool,
 );
 
 record!(Vehicle,
@@ -52,6 +53,15 @@ record!(Vehicle,
     client_id: i64,
     generation_id: String,
     plate: String,
+    notes: String,
+    archived: bool,
+    created_at: String,
+    updated_at: String,
+    brand: String,
+    model: String,
+    generation: String,
+    year_from: Option<i64>,
+    year_to: Option<i64>,
 );
 
 record!(Order,
@@ -157,7 +167,7 @@ async fn read_db<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn list_clients(app: AppHandle) -> Result<Vec<Client>, String> {
-    read_db(app, |db| query(db, "SELECT id, name, phone, notes, created_at, updated_at FROM clients ORDER BY name COLLATE NOCASE, id", [], Client::read)).await
+    read_db(app, |db| query(db, "SELECT id, name, phone, notes, created_at, updated_at, archived FROM clients ORDER BY archived, name COLLATE NOCASE, id", [], Client::read)).await
 }
 
 #[tauri::command]
@@ -165,7 +175,11 @@ pub async fn list_vehicles(app: AppHandle) -> Result<Vec<Vehicle>, String> {
     read_db(app, |db| {
         query(
             db,
-            "SELECT id, client_id, generation_id, plate FROM vehicles ORDER BY id",
+            "SELECT v.id,v.client_id,v.generation_id,v.plate,v.notes,v.archived,v.created_at,v.updated_at,
+                    b.name AS brand,m.name AS model,g.name AS generation,g.year_from,g.year_to
+             FROM vehicles v JOIN vehicle_catalog g ON g.id=v.generation_id
+             JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id
+             ORDER BY v.archived,b.name COLLATE NOCASE,m.name COLLATE NOCASE,v.id",
             [],
             Vehicle::read,
         )
@@ -203,7 +217,7 @@ pub async fn list_special_order_products(
 pub async fn find_client_by_phone(app: AppHandle, phone: String) -> Result<Option<Client>, String> {
     read_db(app, move |db| {
         db.query_row(
-            "SELECT * FROM clients WHERE phone = ?1",
+            "SELECT id,name,phone,notes,created_at,updated_at,archived FROM clients WHERE phone = ?1",
             [phone],
             Client::read,
         )
@@ -219,7 +233,11 @@ pub async fn find_vehicle_by_plate(
 ) -> Result<Option<Vehicle>, String> {
     read_db(app, move |db| {
         db.query_row(
-            "SELECT * FROM vehicles WHERE plate = ?1",
+            "SELECT v.id,v.client_id,v.generation_id,v.plate,v.notes,v.archived,v.created_at,v.updated_at,
+                    b.name AS brand,m.name AS model,g.name AS generation,g.year_from,g.year_to
+             FROM vehicles v JOIN vehicle_catalog g ON g.id=v.generation_id
+             JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id
+             WHERE v.plate=?1",
             [plate],
             Vehicle::read,
         )

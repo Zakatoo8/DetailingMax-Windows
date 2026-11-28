@@ -11,6 +11,8 @@ use tauri::AppHandle;
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     id: i64,
+    client_id: i64,
+    vehicle_id: i64,
     name: String,
     phone: String,
     plate: String,
@@ -95,7 +97,7 @@ pub async fn list_order_summaries(app: AppHandle) -> Result<Vec<Summary>, String
 
 fn summaries(db: &Connection) -> rusqlite::Result<Vec<Summary>> {
     let mut statement = db.prepare(
-            "SELECT o.id, c.name, c.phone, v.plate, b.name, m.name, g.name, g.year_from, g.year_to,
+            "SELECT o.id,o.client_id,o.vehicle_id,c.name,c.phone,v.plate,b.name,m.name,g.name,g.year_from,g.year_to,
                 o.status, o.received_at, o.status_changed_at, o.note, coalesce(i.total, 0)
              FROM orders o JOIN clients c ON c.id=o.client_id JOIN vehicles v ON v.id=o.vehicle_id
              JOIN vehicle_catalog g ON g.id=v.generation_id
@@ -106,19 +108,21 @@ fn summaries(db: &Connection) -> rusqlite::Result<Vec<Summary>> {
     let rows = statement.query_map([], |r| {
         Ok(Summary {
             id: r.get(0)?,
-            name: r.get(1)?,
-            phone: r.get(2)?,
-            plate: r.get(3)?,
-            brand: r.get(4)?,
-            model: r.get(5)?,
-            generation: r.get(6)?,
-            year_from: r.get(7)?,
-            year_to: r.get(8)?,
-            status: r.get(9)?,
-            received_at: r.get(10)?,
-            status_changed_at: r.get(11)?,
-            note: r.get(12)?,
-            total: r.get(13)?,
+            client_id: r.get(1)?,
+            vehicle_id: r.get(2)?,
+            name: r.get(3)?,
+            phone: r.get(4)?,
+            plate: r.get(5)?,
+            brand: r.get(6)?,
+            model: r.get(7)?,
+            generation: r.get(8)?,
+            year_from: r.get(9)?,
+            year_to: r.get(10)?,
+            status: r.get(11)?,
+            received_at: r.get(12)?,
+            status_changed_at: r.get(13)?,
+            note: r.get(14)?,
+            total: r.get(15)?,
         })
     })?;
     rows.collect()

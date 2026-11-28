@@ -6,6 +6,7 @@ use tauri::Manager;
 mod appointments;
 mod auto_backups;
 mod backup;
+mod customer_directory;
 #[cfg(debug_assertions)]
 mod demo;
 mod diagnostics;
@@ -127,8 +128,12 @@ fn main() {
             appointments::list_appointments,
             appointments::save_appointment,
             appointments::delete_appointment,
-            appointments::update_client,
-            appointments::delete_client,
+            customer_directory::save_client,
+            customer_directory::save_vehicle,
+            customer_directory::dispose_client,
+            customer_directory::dispose_vehicle,
+            customer_directory::restore_client,
+            customer_directory::restore_vehicle,
             backup::create_backup,
             auto_backups::backup_status,
             auto_backups::configure_backups,

@@ -127,9 +127,9 @@ pub async fn global_search(app: AppHandle, query: String) -> Result<Vec<Hit>, St
             Ok(search_key(&ctx.get::<String>(0)?)))?;
         let mut result=vec![];
         let queries=[
-          ("client","SELECT DISTINCT c.id,c.name,c.phone FROM clients c LEFT JOIN vehicles v ON v.client_id=c.id
-              WHERE instr(dm_key(c.name),?1)>0 OR instr(dm_key(c.name),?2)>0 OR instr(dm_key(c.name),?3)>0
-                  OR instr(dm_key(c.phone),?1)>0 OR instr(dm_key(coalesce(v.plate,'')),?4)>0 LIMIT 12"),
+          ("client","SELECT DISTINCT c.id,c.name,c.phone FROM clients c LEFT JOIN vehicles v ON v.client_id=c.id AND v.archived=0
+              WHERE c.archived=0 AND (instr(dm_key(c.name),?1)>0 OR instr(dm_key(c.name),?2)>0 OR instr(dm_key(c.name),?3)>0
+                  OR instr(dm_key(c.phone),?1)>0 OR instr(dm_key(coalesce(v.plate,'')),?4)>0) LIMIT 12"),
           ("order","SELECT o.id,b.name||' '||m.name,v.plate FROM orders o JOIN vehicles v ON v.id=o.vehicle_id
               JOIN vehicle_catalog g ON g.id=v.generation_id JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id
               WHERE instr(dm_key(v.plate),?4)>0 OR instr(dm_key(b.name||m.name),?1)>0

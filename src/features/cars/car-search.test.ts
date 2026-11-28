@@ -3,7 +3,7 @@ import { filterOrders } from './car-search'
 import type { OrderSummary } from '../../db/orders'
 
 const order: OrderSummary = {
-  id: 1, name: 'Филиппов Роман', phone: '+79050306552', plate: 'Н016КМ164',
+  id: 1, clientId: 1, vehicleId: 1, name: 'Филиппов Роман', phone: '+79050306552', plate: 'Н016КМ164',
   brand: 'LADA', model: '2114', generation: 'I', yearFrom: 2001, yearTo: 2013,
   status: 'in_progress', receivedAt: '', statusChangedAt: '', note: '', total: 1200000,
 }

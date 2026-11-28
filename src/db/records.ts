@@ -5,6 +5,7 @@ export interface Client {
   notes: string
   createdAt: string
   updatedAt: string
+  archived: boolean
 }
 
 export interface Vehicle {
@@ -12,6 +13,15 @@ export interface Vehicle {
   clientId: number
   generationId: string
   plate: string
+  notes: string
+  archived: boolean
+  createdAt: string
+  updatedAt: string
+  brand: string
+  model: string
+  generation: string
+  yearFrom: number | null
+  yearTo: number | null
 }
 
 export interface Order {

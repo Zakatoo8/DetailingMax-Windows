@@ -4,7 +4,7 @@ use serde::Deserialize;
 const INITIAL_SCHEMA: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const DOMAIN_SCHEMA: &str = include_str!("migrations/002_domain.sql");
 const CATALOG: &str = include_str!("../../src/lib/vehicle-catalog.json");
-pub(crate) const LATEST: u32 = 5;
+pub(crate) const LATEST: u32 = 6;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -55,6 +55,7 @@ fn migrate_to(db: &mut Connection, target: u32) -> Result<(), MigrationError> {
             3 => install_catalog(&tx)?,
             4 => tx.execute_batch(include_str!("migrations/004_custom_order_items.sql"))?,
             5 => tx.execute_batch(include_str!("migrations/005_supplier_price.sql"))?,
+            6 => tx.execute_batch(include_str!("migrations/006_customer_directory.sql"))?,
             _ => unreachable!(),
         }
         tx.pragma_update(None, "user_version", next)?;
@@ -325,6 +326,35 @@ mod tests {
             .unwrap()
             .exists([])
             .unwrap());
+    }
+
+    #[test]
+    fn customer_directory_migration_preserves_records() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate_to(&mut db, 5).unwrap();
+        db.execute_batch(
+            "INSERT INTO clients(name,phone,notes) VALUES('Клиент','+79000000000','Важно');
+             INSERT INTO vehicles(client_id,generation_id,plate) VALUES(1,'lada/2114/I-2001','А111АА77');",
+        )
+        .unwrap();
+        migrate(&mut db).unwrap();
+        let client: (String, String, i64) = db
+            .query_row(
+                "SELECT name,notes,archived FROM clients WHERE id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        let vehicle: (String, String, i64, bool) = db
+            .query_row(
+                "SELECT plate,notes,archived,created_at<>'' FROM vehicles WHERE id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(client, ("Клиент".into(), "Важно".into(), 0));
+        assert_eq!(vehicle, ("А111АА77".into(), String::new(), 0, true));
     }
 
     #[test]

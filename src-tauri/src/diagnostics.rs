@@ -114,8 +114,10 @@ fn system_information() -> Value {
         key.as_ref()
             .and_then(|key| key.get_value::<String, _>(name).ok())
     };
-    let mut status = MEMORYSTATUSEX::default();
-    status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
     // The Windows API fills the provided structure after its size is initialized.
     let ok = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
     let build = read("CurrentBuildNumber");

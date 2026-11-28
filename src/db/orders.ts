@@ -11,6 +11,8 @@ export interface CreateOrderInput {
 }
 
 export interface OrderSummary extends Pick<Order, 'id' | 'status' | 'receivedAt' | 'statusChangedAt' | 'note'> {
+  clientId: number
+  vehicleId: number
   name: string
   phone: string
   plate: string

@@ -54,12 +54,13 @@ pub(crate) fn read_file(
         let contents = String::from_utf8(bytes).map_err(|_| "Сохраните CSV в кодировке UTF-8.")?;
         let contents = contents.trim_start_matches('\u{feff}');
         let header = contents.lines().take(10).collect::<Vec<_>>().join("\n");
-        let delimiter = [b';', b'\t', b',']
-            .into_iter()
+        let delimiter = b";\t,"
+            .iter()
+            .copied()
             .max_by_key(|d| {
                 header
                     .lines()
-                    .map(|line| line.bytes().filter(|c| c == d).count())
+                    .map(|line| line.bytes().filter(|c| *c == *d).count())
                     .max()
                     .unwrap_or(0)
             })

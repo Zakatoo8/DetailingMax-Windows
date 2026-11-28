@@ -34,7 +34,7 @@ export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
   useEffect(()=>{
     let live=true
     Promise.all([appointments.list(new Date(startKey),new Date(endKey)),clients.list(),vehicles.list(),orders.summaries()])
-      .then(([records,clients,vehicles,orders])=>{if(live){setEvents(records);setDirectory({clients,vehicles,orders});setError('')}},
+      .then(([records,clients,vehicles,orders])=>{if(live){setEvents(records);setDirectory({clients:clients.filter(item=>!item.archived),vehicles:vehicles.filter(item=>!item.archived),orders});setError('')}},
         ()=>{if(live)setError('Не удалось загрузить календарь.')})
     return()=>{live=false}
   },[startKey,endKey,revision])

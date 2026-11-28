@@ -1,5 +1,5 @@
 use crate::inventory::run;
-use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
+use rusqlite::{params, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
@@ -36,7 +36,7 @@ pub struct Draft {
 }
 
 fn valid_phone(phone: &str) -> bool {
-    phone.as_bytes().len() == 12
+    phone.len() == 12
         && phone.starts_with("+79")
         && phone.as_bytes()[3..].iter().all(u8::is_ascii_digit)
 }
@@ -77,10 +77,12 @@ pub async fn save_appointment(app: AppHandle, draft: Draft) -> Result<(), String
         if !valid{return Ok(Err("Проверьте дату и поколение автомобиля.".into()));}
         tx.execute("INSERT INTO clients(name,phone) VALUES(?1,?2) ON CONFLICT(phone) DO NOTHING",params![draft.name.trim(),draft.phone])?;
         let client:i64=tx.query_row("SELECT id FROM clients WHERE phone=?1",[&draft.phone],|r|r.get(0))?;
+        tx.execute("UPDATE clients SET archived=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1",[client])?;
         tx.execute("INSERT INTO vehicles(client_id,plate,generation_id) VALUES(?1,?2,?3) ON CONFLICT(plate) DO NOTHING",
           params![client,draft.plate,draft.generation_id])?;
-        let (vehicle,generation):(i64,String)=tx.query_row("SELECT id,generation_id FROM vehicles WHERE plate=?1",[&draft.plate],|r|Ok((r.get(0)?,r.get(1)?)))?;
-        if generation!=draft.generation_id{return Ok(Err("Этот госномер уже зарегистрирован за другим поколением.".into()));}
+        let (vehicle,generation,owner):(i64,String,i64)=tx.query_row("SELECT id,generation_id,client_id FROM vehicles WHERE plate=?1",[&draft.plate],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+        if generation!=draft.generation_id||owner!=client{return Ok(Err("Этот госномер уже зарегистрирован за другим владельцем или поколением.".into()));}
+        tx.execute("UPDATE vehicles SET archived=0 WHERE id=?1",[vehicle])?;
         if let Some(order)=draft.order_id {
             let matches:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM orders WHERE id=?1 AND client_id=?2 AND vehicle_id=?3)",[order,client,vehicle],|r|r.get(0))?;
             if !matches{return Ok(Err("Заказ относится к другому клиенту или автомобилю.".into()));}
@@ -105,38 +107,4 @@ pub async fn delete_appointment(app: AppHandle, id: i64) -> Result<(), String> {
         Ok(())
     })
     .await
-}
-
-#[tauri::command]
-pub async fn update_client(
-    app: AppHandle,
-    id: i64,
-    name: String,
-    phone: String,
-    notes: String,
-) -> Result<(), String> {
-    if !valid_phone(&phone) || name.trim().is_empty() || name.trim().chars().count() > 80 {
-        return Err("Проверьте ФИО и телефон.".into());
-    }
-    run(app,move|db|{
-      let tx=Transaction::new_unchecked(db,TransactionBehavior::Immediate)?;
-      let duplicate:Option<i64>=tx.query_row("SELECT id FROM clients WHERE phone=?1 AND id<>?2",params![phone,id],|r|r.get(0)).optional()?;
-      if duplicate.is_some(){return Ok(Err("Этот телефон уже используется другим клиентом.".into()));}
-      if tx.execute("UPDATE clients SET name=?1,phone=?2,notes=?3,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?4",
-          params![name.trim(),phone,notes,id])?==0{return Ok(Err("Клиент не найден.".into()));}
-      tx.commit()?;Ok(Ok(()))
-    }).await?
-}
-
-#[tauri::command]
-pub async fn delete_client(app: AppHandle, id: i64) -> Result<(), String> {
-    run(app,move|db|{
-        let tx=Transaction::new_unchecked(db,TransactionBehavior::Immediate)?;
-        let used:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM orders o JOIN vehicles v ON v.id=o.vehicle_id WHERE o.client_id=?1 OR v.client_id=?1)",[id],|r|r.get(0))?;
-        if used{return Ok(Err("Клиент или его автомобиль используется в заказе.".into()));}
-        tx.execute("DELETE FROM appointments WHERE client_id=?1 OR vehicle_id IN (SELECT id FROM vehicles WHERE client_id=?1)",[id])?;
-        tx.execute("DELETE FROM vehicles WHERE client_id=?1",[id])?;
-        tx.execute("DELETE FROM clients WHERE id=?1",[id])?;
-        tx.commit()?;Ok(Ok(()))
-    }).await?
 }

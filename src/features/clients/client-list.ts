@@ -3,14 +3,13 @@ import type { OrderSummary } from '../../db/orders'
 import { catalogKeys } from '../../lib/catalog'
 
 export function clientSummaries(clients:Client[],vehicles:Vehicle[],orders:OrderSummary[]){
-  const result=new Map(clients.map(client=>[client.phone,{client,vehicles:[] as Vehicle[],orders:[] as OrderSummary[],total:0}]))
-  const byId=new Map([...result.values()].map(entry=>[entry.client.id,entry]))
+  const byId=new Map(clients.map(client=>[client.id,{client,vehicles:[] as Vehicle[],orders:[] as OrderSummary[],total:0}]))
   for(const vehicle of vehicles) byId.get(vehicle.clientId)?.vehicles.push(vehicle)
   for(const order of orders){
-    const entry=result.get(order.phone)
+    const entry=byId.get(order.clientId)
     if(entry){entry.orders.push(order);entry.total+=order.total}
   }
-  return [...result.values()]
+  return [...byId.values()]
 }
 export type ClientSummary=ReturnType<typeof clientSummaries>[number]
 export function matchesClient(entry:ClientSummary,query:string){
