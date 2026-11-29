@@ -209,6 +209,20 @@ fn log(
     Ok(())
 }
 
+fn batch_controls_item(
+    tx: &Transaction<'_>,
+    order: i64,
+    item: i64,
+    check_received: bool,
+) -> rusqlite::Result<bool> {
+    tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
+         WHERE b.source_id=?1 AND b.source_order_id=?2
+         AND (s.status='ordered' OR (?3 AND s.status='received')))",
+        params![item,order,check_received], |r| r.get(0),
+    )
+}
+
 fn status_step(current: &str, next: &str) -> bool {
     current == next
         || matches!(
@@ -323,12 +337,12 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
             let before = history.remove(&id).ok_or(SaveError::Invalid(
                 "Позиция изменена. Откройте карточку заново.",
             ))?;
-            if before.purchase_status != item.purchase_status || before.quantity != line.quantity {
-                let locked: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
-                     WHERE b.source_id=?1 AND b.source_order_id=?2 AND s.status='ordered')",
-                    params![id,edit.id], |r| r.get(0),
-                )?;
+            let changes_status = item
+                .purchase_status
+                .as_ref()
+                .is_some_and(|status| Some(status) != before.purchase_status.as_ref());
+            if changes_status || before.quantity != line.quantity {
+                let locked = batch_controls_item(&tx, edit.id, id, changes_status)?;
                 if locked {
                     return Err(SaveError::Invalid(
                         "Количество и статус этой позиции управляются закупкой.",
@@ -360,6 +374,11 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
         }
     }
     for old in history.into_values() {
+        if batch_controls_item(&tx, edit.id, old.id, false)? {
+            return Err(SaveError::Invalid(
+                "Сначала отмените закупку позиции, затем удалите её из заказа.",
+            ));
+        }
         if old.source == "stock" {
             stock_delta(&tx, old.source_id, old.quantity)?;
         }

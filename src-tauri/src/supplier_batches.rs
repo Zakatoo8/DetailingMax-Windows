@@ -122,6 +122,10 @@ fn transition(db: &Connection, id: i64, next: &str) -> rusqlite::Result<Result<(
         _ => None,
     };
     if let Some((before, after)) = status {
+        tx.execute("UPDATE orders SET revision=revision+1 WHERE id IN (
+            SELECT i.order_id FROM order_items i JOIN supplier_batch_items b
+            ON b.source_id=i.id AND b.source_order_id=i.order_id AND b.supplier_product_id=i.special_order_product_id
+            WHERE b.batch_id=?1 AND i.purchase_status=?2)",params![id,before])?;
         tx.execute("UPDATE order_items AS i SET purchase_status=?3 WHERE purchase_status=?2 AND EXISTS(
                 SELECT 1 FROM supplier_batch_items b WHERE b.batch_id=?1 AND b.source_id=i.id AND b.source_order_id=i.order_id AND b.supplier_product_id=i.special_order_product_id)",params![id,before,after])?;
     }
@@ -142,6 +146,11 @@ mod tests {
         db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
         crate::migrations::migrate(&mut db).unwrap();
         db.execute_batch("INSERT INTO special_order_products(name,name_key,price,cost) VALUES('Товар','товар',300,100);
+            INSERT INTO clients(name,phone) VALUES('Клиент','+79000000000');
+            INSERT INTO vehicles(client_id,generation_id,plate) VALUES(1,'lada/2114/I-2001','А111АА77');
+            INSERT INTO orders(client_id,vehicle_id) VALUES(1,1);
+            INSERT INTO order_items(id,order_id,kind,special_order_product_id,name,default_price,price,quantity,purchase_status)
+              VALUES(5,1,'product',1,'Товар',300,300,2,'ordered');
             INSERT INTO supplier_batches(status) VALUES('ordered');
             INSERT INTO supplier_batch_items VALUES(1,5,1,1,'Товар',2,100),(1,6,2,1,'Товар',3,100);").unwrap();
         assert!(transition(&db, 1, "received").unwrap().is_ok());
@@ -150,5 +159,10 @@ mod tests {
             .query_row("SELECT stock FROM products", [], |r| r.get(0))
             .unwrap();
         assert_eq!(stock, 5);
+        let (status,revision):(String,i64)=db.query_row(
+            "SELECT i.purchase_status,o.revision FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.id=5",
+            [], |r|Ok((r.get(0)?,r.get(1)?)),
+        ).unwrap();
+        assert_eq!((status.as_str(), revision), ("received", 1));
     }
 }
