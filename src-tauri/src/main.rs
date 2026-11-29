@@ -11,6 +11,7 @@ mod customer_directory;
 mod demo;
 mod diagnostics;
 mod inventory;
+mod legacy_import;
 mod migrations;
 mod new_order;
 mod order_workspace;
@@ -143,6 +144,8 @@ fn main() {
             customer_directory::restore_client,
             customer_directory::restore_vehicle,
             backup::create_backup,
+            legacy_import::preview_legacy,
+            legacy_import::import_legacy,
             auto_backups::backup_status,
             auto_backups::configure_backups,
             auto_backups::backup_now,

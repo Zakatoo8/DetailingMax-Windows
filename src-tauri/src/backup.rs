@@ -18,7 +18,7 @@ fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-fn vacuum(db: &Connection, to: &Path) -> Result<(), Error> {
+pub(crate) fn vacuum(db: &Connection, to: &Path) -> Result<(), Error> {
     if to.exists() {
         return Err("Выберите имя для нового файла копии.".into());
     }

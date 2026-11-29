@@ -1,3 +1,4 @@
+import { LegacyImport } from './LegacyImport'
 import { useEffect,useState,type FormEvent } from 'react'
 import { Button,Field,Segmented,Toast,Toggle, type Tab } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
@@ -66,7 +67,7 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
         </>}
         {section==='services'&&<ServiceSettings/>}
         {section==='planning'&&<WorkResources/>}
-        {section==='backup'&&<BackupSettings/>}
+        {section==='backup'&&<><BackupSettings/><LegacyImport/></>}
         {section==='about'&&<About onDiagnostics={onDiagnostics}/>}
       </div>
     </div>

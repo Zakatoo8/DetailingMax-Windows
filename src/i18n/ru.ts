@@ -1,4 +1,11 @@
 export const ru = {
+  legacyImport: {
+    title: 'Импорт из DetailingManager', select: 'Выбрать копию базы',
+    help: 'Выберите отдельную копию detailing.db. Сейчас импортируются клиенты и однозначно сопоставленные автомобили.',
+    apply: 'Создать резервную копию и импортировать', error: 'Не удалось прочитать или импортировать старую базу.',
+    preview: 'Предпросмотр', complete: 'Импорт завершён', details: 'Таблицы и замечания',
+    counts: (added:number,merged:number,skipped:number) => 'Добавлено: '+added+' · Объединено: '+merged+' · Пропущено: '+skipped,
+  },
   supplierBatches: {
     title: 'Закупки у поставщика', collect: 'Собрать черновик', filter: 'Статус закупки', all: 'Все',
     total: 'Итого', unknown: 'Цена неизвестна', error: 'Не удалось выполнить действие с закупкой.',
