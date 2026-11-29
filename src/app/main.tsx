@@ -16,6 +16,7 @@ import { getSetting, setSetting } from '../db/settings'
 import type { ThemePreference } from '../features/settings/Settings'
 import { Workspace } from './Workspace'
 import { ErrorBoundary, observeRuntimeFailures } from './ErrorBoundary'
+import { installFormFeedback } from './form-feedback'
 import './style.css'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
@@ -114,5 +115,6 @@ if (windowApi && import.meta.env.PROD) {
   })
 }
 
+installFormFeedback()
 observeRuntimeFailures()
 createRoot(document.getElementById('root')!).render(<ErrorBoundary><App /></ErrorBoundary>)

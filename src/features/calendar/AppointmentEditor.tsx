@@ -1,7 +1,6 @@
-import { useEffect,useRef,useState,type FormEvent } from 'react'
+import { useRef,useState,type FormEvent } from 'react'
 import { Button,Field,Modal } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
-import { scheduling,type WorkResource } from '../../db/scheduling'
 import { ru } from '../../i18n/ru'
 import { appointments,type Appointment } from '../../db/appointments'
 import type { Client,Vehicle } from '../../db/records'
@@ -20,14 +19,11 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
   const start=entry?new Date(entry.startsAt):day
   const [date,setDate]=useState(localDate(start))
   const [time,setTime]=useState(entry?localTime(start):'09:00')
-  const [duration,setDuration]=useState(entry?.durationMinutes??60)
-  const [bayId,setBayId]=useState(entry?.bayId??null)
-  const [workerId,setWorkerId]=useState(entry?.workerId??null)
+  const duration=entry?.durationMinutes??60
+  const bayId=entry?.bayId??null
+  const workerId=entry?.workerId??null
   const [createOrder,setCreateOrder]=useState(false)
   const [allowOverlap,setAllowOverlap]=useState(false)
-  const [resources,setResources]=useState<WorkResource[]>([])
-  const [resourcesReady,setResourcesReady]=useState(false)
-  useEffect(()=>{void scheduling.list().then(items=>{setResources(items);setResourcesReady(true)},()=>setError(ru.planning.loadError))},[])
   const [name,setName]=useState(initial?.name??'')
   const [phone,setPhone]=useState(initial?formatPhone(initial.phone):'')
   const [plate,setPlate]=useState(initial?formatPlate(initial.plate):'')
@@ -52,7 +48,7 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
   async function save(event:FormEvent){
     event.preventDefault()
     if(saving.current)return
-    if(!resourcesReady||!Number.isInteger(duration)||duration<1||duration>1440||!name.trim()||!isValidPhone(phone)||!isValidPlate(plate)||!selectedGeneration||!Number.isFinite(startDate.getTime())){
+    if(!Number.isInteger(duration)||duration<1||duration>1440||!name.trim()||!isValidPhone(phone)||!isValidPlate(plate)||!selectedGeneration||!Number.isFinite(startDate.getTime())){
       setError('Проверьте дату, клиента и автомобиль.');return
     }
     saving.current=true
@@ -73,12 +69,6 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
             <Field label="Дата" type="date" required value={date} onChange={e=>{setDate(e.target.value);setAllowOverlap(false)}}/>
             <Field label="Время" type="time" required value={time} onChange={e=>{setTime(e.target.value);setAllowOverlap(false)}}/>
           </div>
-          <Field label={ru.planning.duration} type="number" required min={1} max={1440} step={1} value={duration} onChange={e=>{setDuration(Number(e.target.value));setAllowOverlap(false)}}/>
-          {(['bay','worker'] as const).map(kind=><div className="field" key={kind}><span>{ru.planning[kind]}</span>
-            <Dropdown label={ru.planning[kind]} disabled={!resourcesReady} value={(kind==='bay'?bayId:workerId)??''}
-              options={[{value:'',label:ru.planning.unassigned},...resources.filter(item=>item.kind===kind&&(!item.archived||item.id===(kind==='bay'?bayId:workerId))).map(item=>({value:item.id!,label:item.name+(item.archived?' · '+ru.planning.archived:'')}))]}
-              onChange={value=>{if(kind==='bay')setBayId(Number(value)||null);else setWorkerId(Number(value)||null);setAllowOverlap(false)}}/>
-          </div>)}
           <CatalogPicker label="Найти клиента" value={clientId?.toString()??''} options={clients.map(item=>({id:String(item.id),name:item.name,aliases:[item.phone],detail:formatPhone(item.phone)}))}
             onSelect={id=>{const found=clients.find(item=>String(item.id)===id);if(found){setClientId(found.id);setName(found.name);setPhone(formatPhone(found.phone));setPlate('');setGeneration('');setOrderId(null)}}} onBlur={()=>{}}/>
           <Field label="ФИО" readOnly={!!seed} required value={name} onChange={e=>setName(e.target.value)}/>
@@ -103,7 +93,7 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
           </div>
                     {!seed&&!orderId&&<label><input type="checkbox" checked={createOrder} onChange={e=>setCreateOrder(e.target.checked)}/> {ru.planning.createOrder}</label>}
           {collision&&<p className="order-warning">{ru.planning.conflict}</p>}
-          <label><input type="checkbox" checked={allowOverlap} onChange={e=>setAllowOverlap(e.target.checked)}/> {ru.planning.allowOverlap}</label>
+          {bayId!==null&&<label><input type="checkbox" checked={allowOverlap} onChange={e=>setAllowOverlap(e.target.checked)}/> {ru.planning.allowOverlap}</label>}
           {error&&<p role="alert" className="order-error">{error}</p>}
           <div className="inventory-controls"><Button type="submit">Сохранить запись</Button>
             {entry?.orderId&&!seed&&<Button ghost onClick={()=>onOrder(entry.orderId!)}>Открыть заказ</Button>}

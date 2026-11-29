@@ -109,3 +109,22 @@ input::placeholder, textarea::placeholder { color:var(--muted-ink);opacity:1; }
   .dock .plus {padding-inline:9px;margin-inline:2px}
   .modal {padding:20px}
 }
+
+.form-feedback {
+  position: fixed;
+  z-index: 2147483647;
+  max-width: min(310px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border: 1px solid var(--a);
+  border-radius: 12px;
+  color: var(--warn-ink);
+  background: var(--s);
+  box-shadow: var(--sh);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"] {
+  outline: 1px solid var(--a);
+  outline-offset: 2px;
+}

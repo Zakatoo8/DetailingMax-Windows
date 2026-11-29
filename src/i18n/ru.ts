@@ -1,4 +1,5 @@
 export const ru = {
+  formFeedback: { required: 'Заполните это поле, чтобы продолжить.' },
   legacyImport: {
     title: 'Импорт из DetailingManager', select: 'Выбрать копию базы',
     help: 'Выберите отдельную копию detailing.db. Предпросмотр покажет, какие клиенты, автомобили, заказы и складские товары можно перенести.',
