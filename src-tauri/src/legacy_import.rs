@@ -76,7 +76,7 @@ fn mapped(
     tx: &Transaction<'_>,
     source: &str,
     kind: &str,
-    id: i64,
+    id: impl ToString,
 ) -> rusqlite::Result<Option<i64>> {
     tx.query_row(
         "SELECT new_id FROM legacy_import_rows WHERE source=?1 AND kind=?2 AND old_id=?3",
@@ -90,7 +90,7 @@ fn record(
     tx: &Transaction<'_>,
     source: &str,
     kind: &str,
-    id: i64,
+    id: impl ToString,
     new_id: i64,
 ) -> rusqlite::Result<()> {
     tx.execute(
@@ -194,7 +194,7 @@ fn migrate_rows(
             report.merged += 1;
             continue;
         }
-        let Some(client) = mapped(&tx, &report.source, "client", r.get(1)?)? else {
+        let Some(client) = mapped(&tx, &report.source, "client", r.get::<_, i64>(1)?)? else {
             report.issue(format!("Автомобиль №{id}: клиент не сопоставлен."));
             continue;
         };
@@ -247,7 +247,9 @@ fn migrate_rows(
         };
         record(&tx, &report.source, "car", id, new_id)?;
     }
-    for table in TABLES.into_iter().skip(2) {
+    import_products(&tx, old, &mut report)?;
+    import_orders(&tx, old, &mut report)?;
+    for table in ["supplier_orders", "supplier_payments", "app_settings"] {
         let count = report.tables[table] as usize;
         if count > 0 {
             report.skipped += count;
@@ -255,6 +257,9 @@ fn migrate_rows(
                 "{table}: {count} записей оставлены в копии. Сопоставление не подтверждено."
             ));
         }
+    }
+    if report.tables["order_services"] > 0 {
+        report.issues.push("Названия из order_services сохранены в заметках перенесённых заказов. Отдельный справочник услуг не создаётся.".into());
     }
     if commit {
         tx.commit()?;
@@ -313,20 +318,29 @@ mod tests {
             .unwrap();
         old.execute_batch("INSERT INTO clients(full_name,phone,created_at) VALUES('Клиент','8 (900) 000-00-00','2026-01-01');
             INSERT INTO cars(client_id,brand,model,plate,created_at) VALUES(1,'LADA','2114','A111AA77','2026-01-01');
-            INSERT INTO products(name,category,price,created_at) VALUES('Старый товар','Склад',100,'2026-01-01');").unwrap();
+            INSERT INTO products(name,category,price,created_at) VALUES('Старый товар','Склад',100,'2026-01-01');
+            INSERT INTO orders(id,client_id,car_id,bay_number,bay_name,total_price,status,created_at)
+              VALUES('#1',1,1,1,'Пост',100,'completed','2026-01-01T09:00:00Z');
+            INSERT INTO order_checklist(order_id,task,done,price) VALUES('#1','Старый товар',1,100);
+            INSERT INTO order_items(order_id,name,client_price,cost_price) VALUES('#1','Старый товар',100,30);").unwrap();
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
         crate::migrations::migrate(&mut db).unwrap();
         let preview = migrate_rows(&db, &old, "fixture".to_owned(), false).unwrap();
-        assert_eq!((preview.added, preview.skipped), (2, 1));
+        assert_eq!((preview.added, preview.skipped), (4, 0));
         let count: i64 = db
             .query_row("SELECT count(*) FROM clients", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 0);
         let imported = migrate_rows(&db, &old, "fixture".to_owned(), true).unwrap();
-        assert_eq!(imported.added, 2);
+        assert_eq!(imported.added, 4);
+        let order: (String,i64,i64,i64) = db.query_row(
+            "SELECT o.status,i.price,i.completed,(SELECT stock FROM products) FROM orders o JOIN order_items i ON i.order_id=o.id",
+            [],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
+        ).unwrap();
+        assert_eq!(order, ("archived".into(), 10000, 1, 1));
         let repeat = migrate_rows(&db, &old, "fixture".to_owned(), true).unwrap();
-        assert_eq!((repeat.added, repeat.merged), (0, 2));
+        assert_eq!((repeat.added, repeat.merged), (0, 4));
         let car: (String, String) = db
             .query_row("SELECT plate,generation_id FROM vehicles", [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
@@ -334,4 +348,176 @@ mod tests {
             .unwrap();
         assert_eq!(car, ("А111АА77".into(), "lada/2114/I-2001".into()));
     }
+}
+
+fn cents(rubles: i64) -> Option<i64> {
+    rubles
+        .checked_mul(100)
+        .filter(|n| (0..=crate::new_order::MAX_MONEY).contains(n))
+}
+
+fn import_products(
+    tx: &Transaction<'_>,
+    old: &Connection,
+    report: &mut Report,
+) -> Result<(), Error> {
+    let mut query=old.prepare("SELECT id,name,category,price,in_stock,description,purchase_price,is_consignment,is_supplier_item FROM products ORDER BY id")?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        if mapped(tx, &report.source, "product", id)?.is_some() {
+            report.merged += 1;
+            continue;
+        }
+        let name: String = row.get(1)?;
+        let stock: i64 = row.get(4)?;
+        let price = cents(row.get(3)?);
+        let cost = cents(row.get(6)?);
+        if row.get::<_, i64>(7)? != 0 || row.get::<_, i64>(8)? != 0 {
+            report.issue(format!("Товар №{id}: комиссионный товар или каталог поставщика требуют отдельного сопоставления."));
+            continue;
+        }
+        let (Some(price), Some(cost)) = (price, cost) else {
+            report.issue(format!("Товар №{id}: некорректная цена."));
+            continue;
+        };
+        if name.trim().is_empty() || stock.unsigned_abs() > crate::new_order::MAX_MONEY as u64 {
+            report.issue(format!("Товар №{id}: некорректное название или остаток."));
+            continue;
+        }
+        tx.execute("INSERT INTO products(name,category,stock,purchase_price,sale_price,note) VALUES(?1,?2,?3,?4,?5,?6)",
+           params![name.trim(),row.get::<_,String>(2)?,stock,cost,price,row.get::<_,String>(5)?])?;
+        record(tx, &report.source, "product", id, tx.last_insert_rowid())?;
+        report.added += 1;
+    }
+    Ok(())
+}
+
+fn import_orders(tx: &Transaction<'_>, old: &Connection, report: &mut Report) -> Result<(), Error> {
+    let mut query=old.prepare("SELECT id,client_id,car_id,total_price,status,created_at,coalesce(notes,''),coalesce(master_notes,''),
+      date,start_time,ready_time,bay_name,assigned_master FROM orders ORDER BY id")?;
+    let mut services =
+        old.prepare("SELECT name FROM order_services WHERE order_id=?1 ORDER BY id")?;
+    let mut checklist =
+        old.prepare("SELECT task,done,price FROM order_checklist WHERE order_id=?1 ORDER BY id")?;
+    let mut products =
+        old.prepare("SELECT name,client_price FROM order_items WHERE order_id=?1 ORDER BY id")?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        if mapped(tx, &report.source, "order", &id)?.is_some() {
+            report.merged += 1;
+            continue;
+        }
+        let saved_client = row
+            .get::<_, Option<i64>>(1)?
+            .map(|key| mapped(tx, &report.source, "client", key))
+            .transpose()?
+            .flatten();
+        let saved_vehicle = row
+            .get::<_, Option<i64>>(2)?
+            .map(|key| mapped(tx, &report.source, "car", key))
+            .transpose()?
+            .flatten();
+        let (Some(client), Some(vehicle)) = (saved_client, saved_vehicle) else {
+            report.issue(format!("Заказ {id}: клиент или автомобиль не сопоставлен."));
+            continue;
+        };
+        let matches: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM vehicles WHERE id=?1 AND client_id=?2)",
+            params![vehicle, client],
+            |r| r.get(0),
+        )?;
+        let status = match row.get::<_, String>(4)?.as_str() {
+            "scheduled" => "planned",
+            "in_progress" => "in_progress",
+            "ready" => "ready",
+            "completed" => "archived",
+            _ => {
+                report.issue(format!("Заказ {id}: неизвестный статус."));
+                continue;
+            }
+        };
+        let timestamp: String = row.get(5)?;
+        let valid_time = chrono::DateTime::parse_from_rfc3339(&timestamp).is_ok();
+        if !matches || !valid_time {
+            report.issue(format!("Заказ {id}: несовместимая связь или дата."));
+            continue;
+        }
+        let check = checklist
+            .query_map([&id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)? != 0,
+                    r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let inventory = products
+            .query_map([&id], |r| {
+                Ok((r.get::<_, String>(0)?, false, r.get::<_, i64>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let total = cents(row.get(3)?);
+        let sum = |lines: &[(String, bool, i64)]| {
+            lines.iter().try_fold(0_i64, |acc, (name, _, price)| {
+                if name.trim().is_empty() {
+                    return None;
+                }
+                acc.checked_add(cents(*price)?)
+            })
+        };
+        // The legacy UI writes product lines into both collections.
+        let lines = if inventory.is_empty()
+            || (sum(&check) == total
+                && inventory.iter().all(|(name, _, price)| {
+                    check
+                        .iter()
+                        .any(|(other, _, amount)| name == other && price == amount)
+                })) {
+            check
+        } else if check.is_empty() {
+            inventory
+        } else {
+            report.issue(format!(
+                "Заказ {id}: позиции и чек-лист нельзя объединить без дублей."
+            ));
+            continue;
+        };
+        if total.is_none() || sum(&lines) != total {
+            report.issue(format!("Заказ {id}: сумма позиций не совпадает с итогом."));
+            continue;
+        }
+        let service_names = services
+            .query_map([&id], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut note = format!(
+            "Старый заказ {id}\n{}\n{}\n{} {}–{} · {} · {}",
+            row.get::<_, String>(6)?,
+            row.get::<_, String>(7)?,
+            row.get::<_, String>(8)?,
+            row.get::<_, String>(9)?,
+            row.get::<_, String>(10)?,
+            row.get::<_, String>(11)?,
+            row.get::<_, String>(12)?
+        );
+        if !service_names.is_empty() {
+            note.push_str(&format!("\nУслуги: {}", service_names.join(", ")));
+        }
+        tx.execute("INSERT INTO orders(id,client_id,vehicle_id,status,received_at,status_changed_at,note)
+          SELECT max(coalesce((SELECT max(id) FROM orders),0),coalesce((SELECT max(order_id) FROM order_deletions),0))+1,?1,?2,?3,?4,?4,?5",
+          params![client,vehicle,status,timestamp,note])?;
+        let new_id = tx.last_insert_rowid();
+        for (name, done, price) in lines {
+            let price = cents(price).expect("sum already validated");
+            tx.execute(
+                "INSERT INTO order_items(order_id,kind,name,default_price,price,quantity,completed)
+                VALUES(?1,'custom',?2,?3,?3,1,?4)",
+                params![new_id, name, price, done],
+            )?;
+        }
+        record(tx, &report.source, "order", &id, new_id)?;
+        report.added += 1;
+    }
+    Ok(())
 }
