@@ -207,7 +207,10 @@ fn status_step(current: &str, next: &str) -> bool {
     current == next
         || matches!(
             (current, next),
-            ("in_progress", "ready")
+            ("planned", "in_progress")
+                | ("in_progress", "planned")
+                | ("planned", "archived")
+                | ("in_progress", "ready")
                 | ("ready", "in_progress")
                 | ("ready", "archived")
                 | ("archived", "ready")

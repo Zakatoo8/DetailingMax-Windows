@@ -1,6 +1,8 @@
-import { useState,type FormEvent } from 'react'
+import { useEffect,useState,type FormEvent } from 'react'
 import { Button,Field,Modal } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
+import { scheduling,type WorkResource } from '../../db/scheduling'
+import { ru } from '../../i18n/ru'
 import { appointments,type Appointment } from '../../db/appointments'
 import type { Client,Vehicle } from '../../db/records'
 import type { OrderSummary } from '../../db/orders'
@@ -10,23 +12,31 @@ import { CatalogPicker } from '../orders/CatalogPicker'
 import { useCatalogOptions } from '../orders/use-order-catalog'
 import { localDate,localTime,overlaps } from './date'
 
-export function AppointmentEditor({entry,day,entries,clients,vehicles,orders,onClose,onSaved,onOrder}:{
-  entry?:Appointment;day:Date;entries:Appointment[];clients:Client[];vehicles:Vehicle[];orders:OrderSummary[]
+export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,orders,onClose,onSaved,onOrder}:{
+  entry?:Appointment;seed?:Appointment;day:Date;entries:Appointment[];clients:Client[];vehicles:Vehicle[];orders:OrderSummary[]
   onClose:()=>void;onSaved:()=>void;onOrder:(id:number)=>void
 }){
+  const initial=entry??seed
   const start=entry?new Date(entry.startsAt):day
   const [date,setDate]=useState(localDate(start))
   const [time,setTime]=useState(entry?localTime(start):'09:00')
-  const duration=entry?.durationMinutes??60
-  const [name,setName]=useState(entry?.name??'')
-  const [phone,setPhone]=useState(entry?formatPhone(entry.phone):'')
-  const [plate,setPlate]=useState(entry?formatPlate(entry.plate):'')
-  const [clientId,setClientId]=useState(entry?.clientId)
+  const [duration,setDuration]=useState(entry?.durationMinutes??60)
+  const [bayId,setBayId]=useState(entry?.bayId??null)
+  const [workerId,setWorkerId]=useState(entry?.workerId??null)
+  const [createOrder,setCreateOrder]=useState(false)
+  const [allowOverlap,setAllowOverlap]=useState(false)
+  const [resources,setResources]=useState<WorkResource[]>([])
+  const [resourcesReady,setResourcesReady]=useState(false)
+  useEffect(()=>{void scheduling.list().then(items=>{setResources(items);setResourcesReady(true)},()=>setError(ru.planning.loadError))},[])
+  const [name,setName]=useState(initial?.name??'')
+  const [phone,setPhone]=useState(initial?formatPhone(initial.phone):'')
+  const [plate,setPlate]=useState(initial?formatPlate(initial.plate):'')
+  const [clientId,setClientId]=useState(initial?.clientId)
   const [brand,setBrand]=useState('')
   const [model,setModel]=useState('')
-  const [generation,setGeneration]=useState(entry?.generationId??'')
-  const [orderId,setOrderId]=useState(entry?.orderId??null)
-  const [comment,setComment]=useState(entry?.comment??'')
+  const [generation,setGeneration]=useState(initial?.generationId??'')
+  const [orderId,setOrderId]=useState(initial?.orderId??null)
+  const [comment,setComment]=useState(initial?.comment??'')
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const [deleting,setDeleting]=useState(false)
@@ -36,19 +46,19 @@ export function AppointmentEditor({entry,day,entries,clients,vehicles,orders,onC
   const selectedVehicle=vehicles.find(v=>v.plate===normalizePlate(plate))
   const selectedGeneration=selectedVehicle?.generationId??generation
   const startDate=new Date(date+'T'+time)
-  const collision=entries.some(item=>item.id!==entry?.id&&overlaps(startDate,duration,new Date(item.startsAt),item.durationMinutes))
+  const collision=entries.some(item=>item.id!==entry?.id&&bayId!==null&&item.bayId===bayId&&overlaps(startDate,duration,new Date(item.startsAt),item.durationMinutes))
   const availableOrders=orders.filter(order=>normalizePlate(plate)===order.plate&&normalizePhone(phone)===order.phone)
   async function save(event:FormEvent){
     event.preventDefault()
     if(busy)return
-    if(!name.trim()||!isValidPhone(phone)||!isValidPlate(plate)||!selectedGeneration||!Number.isFinite(startDate.getTime())){
+    if(!resourcesReady||!Number.isInteger(duration)||duration<1||duration>1440||!name.trim()||!isValidPhone(phone)||!isValidPlate(plate)||!selectedGeneration||!Number.isFinite(startDate.getTime())){
       setError('Проверьте дату, клиента и автомобиль.');return
     }
     setBusy(true)
     try{
       await appointments.save({id:entry?.id,startsAt:startDate.toISOString(),durationMinutes:duration,
-        name,phone:normalizePhone(phone),plate:normalizePlate(plate),generationId:selectedGeneration,
-        orderId:availableOrders.some(order=>order.id===orderId)?orderId:null,comment})
+        bayId,workerId,allowOverlap,createOrder:!orderId&&createOrder,name,phone:normalizePhone(phone),plate:normalizePlate(plate),generationId:selectedGeneration,
+        orderId:seed?.orderId??(availableOrders.some(order=>order.id===orderId)?orderId:null),comment})
       onSaved()
     }catch(error){setError(typeof error==='string'?error:'Не удалось сохранить запись.')}
     finally{setBusy(false)}
@@ -58,35 +68,43 @@ export function AppointmentEditor({entry,day,entries,clients,vehicles,orders,onC
       <fieldset disabled={busy} className="order-columns">
         <div className="inventory-form">
           <div className="calendar-fields">
-            <Field label="Дата" type="date" required value={date} onChange={e=>setDate(e.target.value)}/>
-            <Field label="Время" type="time" required value={time} onChange={e=>setTime(e.target.value)}/>
+            <Field label="Дата" type="date" required value={date} onChange={e=>{setDate(e.target.value);setAllowOverlap(false)}}/>
+            <Field label="Время" type="time" required value={time} onChange={e=>{setTime(e.target.value);setAllowOverlap(false)}}/>
           </div>
+          <Field label={ru.planning.duration} type="number" required min={1} max={1440} step={1} value={duration} onChange={e=>{setDuration(Number(e.target.value));setAllowOverlap(false)}}/>
+          {(['bay','worker'] as const).map(kind=><div className="field" key={kind}><span>{ru.planning[kind]}</span>
+            <Dropdown label={ru.planning[kind]} disabled={!resourcesReady} value={(kind==='bay'?bayId:workerId)??''}
+              options={[{value:'',label:ru.planning.unassigned},...resources.filter(item=>item.kind===kind&&(!item.archived||item.id===(kind==='bay'?bayId:workerId))).map(item=>({value:item.id!,label:item.name+(item.archived?' · '+ru.planning.archived:'')}))]}
+              onChange={value=>{if(kind==='bay')setBayId(Number(value)||null);else setWorkerId(Number(value)||null);setAllowOverlap(false)}}/>
+          </div>)}
           <CatalogPicker label="Найти клиента" value={clientId?.toString()??''} options={clients.map(item=>({id:String(item.id),name:item.name,aliases:[item.phone],detail:formatPhone(item.phone)}))}
             onSelect={id=>{const found=clients.find(item=>String(item.id)===id);if(found){setClientId(found.id);setName(found.name);setPhone(formatPhone(found.phone));setPlate('');setGeneration('');setOrderId(null)}}} onBlur={()=>{}}/>
-          <Field label="ФИО" required value={name} onChange={e=>setName(e.target.value)}/>
-          <Field label="Телефон" inputMode="tel" required value={phone} onChange={e=>{setPhone(formatPhone(e.target.value));setClientId(undefined);setOrderId(null)}}/>
+          <Field label="ФИО" readOnly={!!seed} required value={name} onChange={e=>setName(e.target.value)}/>
+          <Field label="Телефон" readOnly={!!seed} inputMode="tel" required value={phone} onChange={e=>{setPhone(formatPhone(e.target.value));setClientId(undefined);setOrderId(null)}}/>
           <label className="field"><span>Комментарий</span><textarea value={comment} onChange={e=>setComment(e.target.value)}/></label>
         </div>
         <div className="inventory-form">
-          {!!vehicles.filter(v=>v.clientId===clientId).length&&<div className="field"><span>Автомобили клиента</span>
+          {!seed&&!!vehicles.filter(v=>v.clientId===clientId).length&&<div className="field"><span>Автомобили клиента</span>
             <Dropdown label="Автомобили клиента" value={selectedVehicle?.id??''} disabled={busy}
               options={[{value:'',label:'Другой автомобиль'},...vehicles.filter(v=>v.clientId===clientId).map(v=>({value:v.id,label:formatPlate(v.plate)}))]}
               onChange={value=>{const found=vehicles.find(v=>v.id===Number(value));setPlate(found?formatPlate(found.plate):'');setGeneration(found?.generationId??'');setOrderId(null)}}/>
           </div>}
-          <Field label="Госномер" required value={plate} onChange={e=>{setPlate(formatPlate(e.target.value));setGeneration('');setOrderId(null)}}/>
+          <Field label="Госномер" readOnly={!!seed} required value={plate} onChange={e=>{setPlate(formatPlate(e.target.value));setGeneration('');setOrderId(null)}}/>
           {selectedVehicle ? <p className="order-muted">Автомобиль найден в базе.</p> : <>
             <CatalogPicker label="Марка" options={brands?.options??[]} value={brand} onSelect={id=>{setBrand(id);setModel('');setGeneration('')}} onBlur={()=>{}}/>
             <CatalogPicker label="Модель" disabled={!brand} options={models?.options??[]} value={model} onSelect={id=>{setModel(id);setGeneration('')}} onBlur={()=>{}}/>
             <CatalogPicker label="Поколение" disabled={!model} options={generations?.options??[]} value={generation} onSelect={setGeneration} onBlur={()=>{}}/>
           </>}
           <div className="field"><span>Связанный заказ</span>
-            <Dropdown label="Связанный заказ" value={orderId??''} disabled={busy} onChange={value=>setOrderId(Number(value)||null)}
+            <Dropdown label="Связанный заказ" value={orderId??''} disabled={busy||!!seed} onChange={value=>setOrderId(Number(value)||null)}
               options={[{value:'',label:'Без заказа'},...availableOrders.map(order=>({value:order.id,label:'Заказ №'+order.id}))]}/>
           </div>
-          {collision&&<p className="order-warning">На это время уже есть запись. Сохранение доступно.</p>}
+                    {!seed&&!orderId&&<label><input type="checkbox" checked={createOrder} onChange={e=>setCreateOrder(e.target.checked)}/> {ru.planning.createOrder}</label>}
+          {collision&&<p className="order-warning">{ru.planning.conflict}</p>}
+          <label><input type="checkbox" checked={allowOverlap} onChange={e=>setAllowOverlap(e.target.checked)}/> {ru.planning.allowOverlap}</label>
           {error&&<p role="alert" className="order-error">{error}</p>}
           <div className="inventory-controls"><Button type="submit">Сохранить запись</Button>
-            {entry?.orderId&&<Button ghost onClick={()=>onOrder(entry.orderId!)}>Открыть заказ</Button>}
+            {entry?.orderId&&!seed&&<Button ghost onClick={()=>onOrder(entry.orderId!)}>Открыть заказ</Button>}
             {entry&&<Button ghost onClick={()=>setDeleting(true)}>Удалить запись</Button>}</div>
         </div>
       </fieldset>

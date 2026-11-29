@@ -21,7 +21,7 @@ import './clients.css'
 
 export type ClientPrefill={client:Client;vehicles:Vehicle[]}
 const copy=ru.clientsScreen
-const status={in_progress:0,ready:1,archived:2} as const
+const status={planned:6,in_progress:0,ready:1,archived:2} as const
 const generationText=(vehicle:Vehicle)=>vehicle.yearFrom===null?vehicle.generation:formatGeneration({name:vehicle.generation,yearFrom:vehicle.yearFrom,yearTo:vehicle.yearTo})
 
 export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revision:number;targetId?:number;onTargetHandled:()=>void;onOrder:(order:OrderSummary)=>void;onNew:(prefill:ClientPrefill)=>void}){

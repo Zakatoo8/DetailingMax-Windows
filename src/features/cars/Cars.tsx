@@ -13,9 +13,9 @@ import './cars.css'
 const OrderDetails = lazy(() => import('./OrderDetails'))
 
 const copy = ru.carsScreen
-const keys = ['all', 'in_progress', 'ready', 'archived'] as const
-const statusLabels: readonly string[] = [copy.all, ru.statuses[0], copy.ready, ru.statuses[2]]
-const badge = { in_progress: 0, ready: 1, archived: 2 } as const
+const keys = ['all', 'planned', 'in_progress', 'ready', 'archived'] as const
+const statusLabels: readonly string[] = [copy.all, ru.statuses[6], ru.statuses[0], copy.ready, ru.statuses[2]]
+const badge = { planned: 6, in_progress: 0, ready: 1, archived: 2 } as const
 export function generationText(order: OrderSummary) {
   return order.yearFrom === null ? order.generation : formatGeneration({ name: order.generation, yearFrom: order.yearFrom, yearTo: order.yearTo })
 }

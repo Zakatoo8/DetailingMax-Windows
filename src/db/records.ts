@@ -28,7 +28,7 @@ export interface Order {
   id: number
   clientId: number
   vehicleId: number
-  status: 'in_progress' | 'ready' | 'archived'
+  status: 'planned' | 'in_progress' | 'ready' | 'archived'
   receivedAt: string
   statusChangedAt: string
   note: string

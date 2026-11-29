@@ -18,6 +18,7 @@ mod preferences;
 mod price_import;
 mod repositories;
 mod runtime_log;
+mod scheduling;
 mod settings;
 mod supplier_price;
 mod supplier_store;
@@ -126,6 +127,8 @@ fn main() {
             supplier_store::restore_supplier_price,
             price_import::import_price_list,
             appointments::list_appointments,
+            scheduling::list_work_resources,
+            scheduling::save_work_resource,
             appointments::save_appointment,
             appointments::delete_appointment,
             customer_directory::save_client,

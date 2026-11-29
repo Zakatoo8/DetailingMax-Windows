@@ -7,12 +7,13 @@ import { ServiceSettings } from '../inventory/Inventory'
 import { ru } from '../../i18n/ru'
 import { About } from './About'
 import { BackupSettings } from './BackupSettings'
+import { WorkResources } from './WorkResources'
 import './settings.css'
 
 export type ThemePreference='system'|'light'|'dark'
-export type Section='appearance'|'services'|'backup'|'about'
+export type Section='appearance'|'services'|'planning'|'backup'|'about'
 export type SettingsProps={theme:ThemePreference;onTheme:(theme:ThemePreference)=>void;reduced:boolean;onReduced:(value:boolean)=>void}
-const sections:Record<Section,string>={appearance:'Внешний вид',services:'Услуги и цены',backup:'Резервная копия',about:'О приложении'}
+const sections:Record<Section,string>={appearance:'Внешний вид',services:'Услуги и цены',planning:ru.planning.title,backup:'Резервная копия',about:'О приложении'}
 const themes=['Системная','Светлая','Тёмная'] as const
 const themeValues:ThemePreference[]=['system','light','dark']
 const tabs:Record<Tab,string>={cars:'Автомобили',calendar:'Календарь',goods:'Товары',clients:'Клиенты',settings:'Настройки'}
@@ -64,6 +65,7 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
             <Button ghost type="submit">Сохранить порог</Button></form>
         </>}
         {section==='services'&&<ServiceSettings/>}
+        {section==='planning'&&<WorkResources/>}
         {section==='backup'&&<BackupSettings/>}
         {section==='about'&&<About onDiagnostics={onDiagnostics}/>}
       </div>

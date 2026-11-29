@@ -1,4 +1,15 @@
 export const ru = {
+  planning: {
+    createOrder: 'Создать запланированный заказ',
+    scheduleOrder: 'Планирование заказа',
+    title: 'Посты и мастера', bay: 'Пост', worker: 'Мастер', name: 'Название или имя',
+    archived: 'В архиве', save: 'Сохранить', newResource: 'Добавить новую запись',
+    resourcesHint: 'Архивные посты и мастера сохраняются в истории записей.',
+    loadError: 'Не удалось загрузить посты и мастеров.', saveError: 'Не удалось сохранить изменения.',
+    duration: 'Длительность, минут', unassigned: 'Не назначен',
+    allowOverlap: 'Подтверждаю сохранение при пересечении на посту',
+    conflict: 'На выбранном посту уже есть запись. Проверьте время перед сохранением.',
+  },
   about: {
     title:'О приложении', version:(value:string)=>'Версия '+value+' · Бета',
     developer:'Разработчик: Александр', customer:'Заказчик: Макс Антонец', custom:'Разработано на заказ',
@@ -39,7 +50,7 @@ export const ru = {
     selected: 'Выбранный день', empty: 'На этот день пока нет записей.',
     newEntry: 'Новая запись', openDay: 'Открыть день', scheduled: 'Запланировано',
     dayLabel: (date: string, count: number) => count ? `${date}, записей: ${count}` : date,
-    statuses: { in_progress: 'В работе', ready: 'Готов', archived: 'Архив' },
+    statuses: { planned: 'Запланирован', in_progress: 'В работе', ready: 'Готов', archived: 'Архив' },
   },
   settingsCopy: { reducedMotion: 'Упрощённая анимация', reducedMotionDetail: 'Отключает плавные эффекты. Включайте, если ноутбук работает медленно.' },
   carsScreen: {
@@ -56,7 +67,7 @@ export const ru = {
     progress: (done: number, count: number) => `Выполнено ${done} из ${count}`,
     save: 'Сохранить изменения', archiveTitle: 'Перенести заказ в архив?',
     archiveText: 'Заказ будет доступен в разделе «Архив». Его можно вернуть в «Готовы».',
-    cancel: 'Отмена', steps: { in_progress: 'Вернуть в работу', ready: 'Отметить готовым', archived: 'В архив' },
+    cancel: 'Отмена', steps: { planned: 'Запланировать', in_progress: 'Вернуть в работу', ready: 'Отметить готовым', archived: 'В архив' },
   },
   clientsScreen: {
     title: 'Клиенты', newClient: 'Новый клиент', editClient: 'Карточка клиента', saveClient: 'Сохранить клиента',
@@ -158,5 +169,5 @@ export const ru = {
   primary: 'Основная кнопка', secondary: 'Вторичная кнопка', card: 'Карточка',
   dialog: 'Пример окна', cards: 'Карточки', list: 'Список',
   cars: 'Авто', calendar: 'Календарь', goods: 'Товары', clients: 'Клиенты',
-  settings: 'Настройки', add: 'Новый заказ', statuses: ['В работе', 'Готов', 'Архив', 'Под заказ', 'В наличии', 'Мало'],
+  settings: 'Настройки', add: 'Новый заказ', statuses: ['В работе', 'Готов', 'Архив', 'Под заказ', 'В наличии', 'Мало', 'Запланирован'],
 } as const

@@ -9,6 +9,7 @@ use tauri::AppHandle;
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
 enum OrderStatus {
+    Planned,
     InProgress,
     Ready,
     Archived,
@@ -17,6 +18,7 @@ enum OrderStatus {
 impl FromSql for OrderStatus {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         match value.as_str()? {
+            "planned" => Ok(Self::Planned),
             "in_progress" => Ok(Self::InProgress),
             "ready" => Ok(Self::Ready),
             "archived" => Ok(Self::Archived),

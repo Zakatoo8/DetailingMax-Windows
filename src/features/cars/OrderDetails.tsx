@@ -1,3 +1,7 @@
+import { appointments, type Appointment } from '../../db/appointments'
+import { vehicles } from '../../db/vehicles'
+import { AppointmentEditor } from '../calendar/AppointmentEditor'
+import '../calendar/calendar.css'
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
 import type { PurchaseStatus } from '../../db/inventory'
@@ -15,8 +19,8 @@ import { useOrderChoices } from '../orders/use-order-catalog'
 type DetailLine = Line & { itemId?: number; purchaseStatus?: PurchaseStatus }
 type Status = OrderSummary['status']
 const copy = ru.carsScreen
-const badge = { in_progress: 0, ready: 1, archived: 2 } as const
-const steps: Record<Status, Status[]> = { in_progress:['ready'], ready:['in_progress','archived'], archived:['ready'] }
+const badge = { planned: 6, in_progress: 0, ready: 1, archived: 2 } as const
+const steps: Record<Status, Status[]> = { planned:['in_progress','archived'], in_progress:['planned','ready'], ready:['in_progress','archived'], archived:['ready'] }
 const stamp = new Intl.DateTimeFormat('ru-RU',{ dateStyle:'short', timeStyle:'short' })
 
 export default function OrderDetails({ order, onClose, onSaved }: { order: OrderSummary; onClose: () => void; onSaved: () => void }) {
@@ -27,6 +31,15 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
   const [error, setError] = useState('')
   const [archive, setArchive] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [schedule, setSchedule] = useState<{ entries: Appointment[]; vehicle: Awaited<ReturnType<typeof vehicles.list>>[number] }>()
+  async function openSchedule() {
+    try {
+      const [entries, cars] = await Promise.all([appointments.forOrder(order.id), vehicles.list()])
+      const vehicle = cars.find(car => car.id === order.vehicleId)
+      if (!vehicle) throw new Error()
+      setSchedule({ entries, vehicle })
+    } catch { setError(ru.planning.loadError) }
+  }
   const busy = useRef(false)
   useEffect(() => {
     let alive = true
@@ -92,6 +105,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
           <p>{copy.received(stamp.format(new Date(order.receivedAt)))}</p>
           <p><Badge index={badge[order.status]} /> · {stamp.format(new Date(order.statusChangedAt))}</p>
           <label className="field"><span>{copy.note}</span><textarea value={note} onChange={event => setNote(event.target.value)} /></label>
+          <Button ghost onClick={()=>void openSchedule()}>{ru.planning.scheduleOrder}</Button>
           <div className="order-history"><h3>{copy.history}</h3>
             {changes.length ? <ul>{changes.map(change => <li key={change.id}>{stamp.format(new Date(change.changedAt))} · {change.actor} · {history(change)}</li>)}</ul>
               : <p>{copy.noHistory}</p>}
@@ -121,6 +135,12 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
         </div>
       </fieldset>
     </Modal>
+    {schedule && <AppointmentEditor day={new Date()} entry={schedule.entries[0]} entries={schedule.entries}
+      seed={{ id:0, startsAt:new Date().toISOString(), durationMinutes:60, name:order.name, phone:order.phone,
+        plate:order.plate, generationId:schedule.vehicle.generationId, orderId:order.id, comment:'',
+        clientId:order.clientId, vehicleId:order.vehicleId, brand:order.brand, model:order.model }}
+      clients={[]} vehicles={[schedule.vehicle]} orders={[order]} onClose={()=>setSchedule(undefined)}
+      onSaved={()=>setSchedule(undefined)} onOrder={()=>setSchedule(undefined)}/>}
     {archive && <Modal open title={copy.archiveTitle} className="order-confirm" onChange={v=>{if(!v)setArchive(false)}}>
       <p>{copy.archiveText}</p><div className="order-actions">
         <Button ghost onClick={()=>setArchive(false)}>{copy.cancel}</Button>
