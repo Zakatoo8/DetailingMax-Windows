@@ -94,7 +94,7 @@ fn save_record(db: &Connection, mut draft: Draft) -> rusqlite::Result<Result<(),
             let valid:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM work_resources WHERE id=?1 AND kind=?2 AND (archived=0 OR EXISTS(SELECT 1 FROM appointments WHERE id=?3 AND (bay_id=?1 OR worker_id=?1))))",params![id,kind,draft.id],|r|r.get(0))?;
             if !valid {
                 return Ok(Err(
-                    "Пост или мастер недоступен. Обновите справочник.".into()
+                    "Рабочее место или сотрудник недоступны. Обновите справочник.".into(),
                 ));
             }
         }
@@ -102,7 +102,7 @@ fn save_record(db: &Connection, mut draft: Draft) -> rusqlite::Result<Result<(),
     if !draft.allow_overlap {
         let conflict:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM appointments WHERE id!=coalesce(?1,-1) AND bay_id=?2 AND julianday(starts_at)<julianday(?3)+?4/1440.0 AND julianday(starts_at)+duration_minutes/1440.0>julianday(?3))",params![draft.id,draft.bay_id,draft.starts_at,draft.duration_minutes],|r|r.get(0))?;
         if conflict {
-            return Ok(Err("На выбранном посту уже есть запись. Подтвердите пересечение и повторите сохранение.".into()));
+            return Ok(Err("На выбранном рабочем месте уже есть запись. Подтвердите пересечение и повторите сохранение.".into()));
         }
     }
     tx.execute(

@@ -12,6 +12,7 @@
     "windows": [
       {
         "title": "DetailingMax",
+        "center": true,
         "width": 1280,
         "height": 720,
         "minWidth": 1100,
@@ -29,10 +30,13 @@
     ],
     "windows": {
       "webviewInstallMode": {
-        "type": "offlineInstaller"
+        "type": "downloadBootstrapper"
       },
       "nsis": {
         "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/installer-header.bmp",
+        "sidebarImage": "icons/installer-sidebar.bmp",
+        "compression": "lzma",
         "languages": [
           "Russian",
           "English"
