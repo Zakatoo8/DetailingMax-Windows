@@ -1,4 +1,10 @@
 export const ru = {
+  supplierBatches: {
+    title: 'Закупки у поставщика', collect: 'Собрать черновик', filter: 'Статус закупки', all: 'Все',
+    total: 'Итого', unknown: 'Цена неизвестна', error: 'Не удалось выполнить действие с закупкой.',
+    status: {draft:'Черновик',ordered:'Заказано',received:'Получено',cancelled:'Отменено'},
+    action: {draft:'Черновик',ordered:'Отметить заказанным',received:'Принять на склад',cancelled:'Отменить закупку'},
+  },
   orderDeletion: {
     changeVehicle: 'Исправить клиента и автомобиль', keepVehicle: 'Оставить текущего клиента и авто',
     identityChanged: 'Изменены клиент или автомобиль',

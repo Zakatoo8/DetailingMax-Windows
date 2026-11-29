@@ -323,6 +323,18 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
             let before = history.remove(&id).ok_or(SaveError::Invalid(
                 "Позиция изменена. Откройте карточку заново.",
             ))?;
+            if before.purchase_status != item.purchase_status || before.quantity != line.quantity {
+                let locked: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
+                     WHERE b.source_id=?1 AND b.source_order_id=?2 AND s.status='ordered')",
+                    params![id,edit.id], |r| r.get(0),
+                )?;
+                if locked {
+                    return Err(SaveError::Invalid(
+                        "Количество и статус этой позиции управляются закупкой.",
+                    ));
+                }
+            }
             if before.source_id != line.id || before.source != line.source.key() {
                 return Err(SaveError::Invalid("Источник существующей позиции изменён."));
             }

@@ -20,6 +20,7 @@ mod repositories;
 mod runtime_log;
 mod scheduling;
 mod settings;
+mod supplier_batches;
 mod supplier_price;
 mod supplier_store;
 
@@ -119,6 +120,9 @@ fn main() {
             inventory::delete_stock_product,
             inventory::save_service,
             inventory::archive_service,
+            supplier_batches::list_batches,
+            supplier_batches::collect_batch,
+            supplier_batches::transition_batch,
             inventory::list_purchases,
             inventory::set_purchase_status,
             price_import::preview_price_list,

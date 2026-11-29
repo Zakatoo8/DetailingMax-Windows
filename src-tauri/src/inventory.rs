@@ -147,5 +147,12 @@ pub async fn set_purchase_status(app: AppHandle, id: i64, status: String) -> Res
     if !matches!(status.as_str(), "needed" | "ordered" | "received") {
         return Err("Неизвестный статус закупки.".into());
     }
-    run(app,move|db|{db.execute("UPDATE order_items SET purchase_status=?2 WHERE id=?1 AND special_order_product_id IS NOT NULL",params![id,status])?;Ok(())}).await
+    run(app, move |db| {
+        let count = db.execute("UPDATE order_items AS i SET purchase_status=?2
+            WHERE i.id=?1 AND i.special_order_product_id IS NOT NULL AND NOT EXISTS(
+              SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
+              WHERE b.source_id=i.id AND b.source_order_id=i.order_id AND s.status IN ('ordered','received'))",
+            params![id,status])?;
+        Ok(count != 0)
+    }).await?.then_some(()).ok_or_else(|| "Позиция отсутствует или управляется закупкой у поставщика.".into())
 }

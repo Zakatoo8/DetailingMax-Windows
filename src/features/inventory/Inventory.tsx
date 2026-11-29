@@ -1,3 +1,4 @@
+import { SupplierBatches } from './SupplierBatches'
 import { useEffect,useMemo,useRef,useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button, Badge, Modal, Segmented, Toast } from '../../components/ui'
@@ -146,6 +147,7 @@ export function Inventory({target,onAddToOrder}:{target?:SearchHit;onAddToOrder?
           <div key={data[row.index].id} style={{position:'absolute',width:'100%',top:row.start}}>{render(data[row.index],row.index)}</div>)}</div>
         :data.map(render)}
     </div>:<SupplierCatalog items={special} query={query} onQuery={setQuery} loading={loading} onAdd={onAddToOrder}/>}
+    {!stockTab&&<SupplierBatches onChanged={()=>refresh(n=>n+1)}/>}
     {!stockTab&&purchases.length>0&&<details className="inventory-purchases"><summary>Что нужно заказать · {purchases.filter(item=>item.status==='needed').length}</summary>
       {purchases.map(item=><div className="inventory-controls" key={item.id}><span>Заказ №{item.orderId} · {item.name} × {item.quantity}</span>
         <PurchaseSelect label={'Статус закупки: '+item.name} status={item.status} onChange={status=>void act(()=>inventory.purchaseStatus(item.id,status))}/></div>)}</details>}

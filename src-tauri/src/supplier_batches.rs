@@ -1,0 +1,154 @@
+use crate::inventory::run;
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
+use serde::Serialize;
+use tauri::AppHandle;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Batch {
+    id: i64,
+    status: String,
+    created_at: String,
+    items: Vec<BatchItem>,
+}
+
+#[derive(Serialize)]
+struct BatchItem {
+    name: String,
+    quantity: i64,
+    cost: Option<i64>,
+}
+
+#[tauri::command]
+pub async fn list_batches(app: AppHandle) -> Result<Vec<Batch>, String> {
+    run(app, |db| {
+        let mut batches = db.prepare("SELECT id,status,created_at FROM supplier_batches ORDER BY id DESC")?;
+        let mut items = db.prepare("SELECT min(name),sum(quantity),cost FROM supplier_batch_items WHERE batch_id=?1 GROUP BY supplier_product_id,cost ORDER BY min(name)")?;
+        let result = batches.query_map([], |r| {
+            let id = r.get(0)?;
+            let rows = items.query_map([id], |r| Ok(BatchItem {name:r.get(0)?,quantity:r.get(1)?,cost:r.get(2)?}))?.collect::<rusqlite::Result<_>>()?;
+            Ok(Batch {id,status:r.get(1)?,created_at:r.get(2)?,items:rows})
+        })?.collect();
+        result
+    }).await
+}
+
+#[tauri::command]
+pub async fn collect_batch(app: AppHandle) -> Result<(), String> {
+    run(app, |db| {
+        let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+        tx.execute("INSERT OR IGNORE INTO supplier_batches(status) VALUES('draft')", [])?;
+        let id:i64=tx.query_row("SELECT id FROM supplier_batches WHERE status='draft'", [], |r|r.get(0))?;
+        tx.execute("DELETE FROM supplier_batch_items WHERE batch_id=?1",[id])?;
+        let count=tx.execute("INSERT INTO supplier_batch_items
+            SELECT ?1,i.id,i.order_id,i.special_order_product_id,i.name,i.quantity,p.cost
+            FROM order_items i JOIN special_order_products p ON p.id=i.special_order_product_id
+            JOIN orders o ON o.id=i.order_id WHERE i.purchase_status='needed' AND o.status!='archived'
+            AND NOT EXISTS(SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
+                WHERE b.source_id=i.id AND b.source_order_id=i.order_id AND s.status='ordered')",[id])?;
+        if count==0 {tx.execute("DELETE FROM supplier_batches WHERE id=?1",[id])?;}
+        tx.commit()
+    }).await
+}
+
+#[tauri::command]
+pub async fn transition_batch(app: AppHandle, id: i64, next: String) -> Result<(), String> {
+    run(app, move |db| transition(db, id, &next)).await?
+}
+fn transition(db: &Connection, id: i64, next: &str) -> rusqlite::Result<Result<(), String>> {
+    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    let current: Option<String> = tx
+        .query_row(
+            "SELECT status FROM supplier_batches WHERE id=?1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if !matches!(
+        (current.as_deref(), next),
+        (Some("draft"), "ordered" | "cancelled") | (Some("ordered"), "received" | "cancelled")
+    ) {
+        return Ok(Err("Этот переход недоступен. Обновите список.".to_owned()));
+    }
+    if next == "ordered" {
+        let stale:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM supplier_batch_items b LEFT JOIN order_items i ON i.id=b.source_id AND i.order_id=b.source_order_id
+              LEFT JOIN orders o ON o.id=i.order_id WHERE b.batch_id=?1 AND (i.purchase_status IS NOT 'needed' OR i.quantity IS NOT b.quantity OR i.special_order_product_id IS NOT b.supplier_product_id OR o.status='archived'))",[id],|r|r.get(0))?;
+        if stale {
+            return Ok(Err(
+                "Заказы изменились. Соберите черновик заново.".to_owned()
+            ));
+        }
+    }
+    if next == "received" {
+        let mut query=tx.prepare("SELECT supplier_product_id,min(name),sum(quantity),max(cost) FROM supplier_batch_items WHERE batch_id=?1 GROUP BY supplier_product_id")?;
+        let rows = query.query_map([id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+            ))
+        })?;
+        for row in rows {
+            let (supplier, name, quantity, cost) = row?;
+            if let Some(product) = tx
+                .query_row(
+                    "SELECT product_id FROM supplier_stock_links WHERE supplier_product_id=?1",
+                    [supplier],
+                    |r| r.get::<_, i64>(0),
+                )
+                .optional()?
+            {
+                tx.execute(
+                    "UPDATE products SET stock=stock+?1,archived=0 WHERE id=?2",
+                    params![quantity, product],
+                )?;
+            } else {
+                tx.execute(
+                    "INSERT INTO products(name,stock,purchase_price,sale_price) VALUES(?1,?2,?3,0)",
+                    params![name, quantity, cost],
+                )?;
+                tx.execute(
+                    "INSERT INTO supplier_stock_links VALUES(?1,?2)",
+                    params![supplier, tx.last_insert_rowid()],
+                )?;
+            }
+        }
+    }
+    let status = match (current.as_deref(), next) {
+        (_, "ordered") => Some(("needed", "ordered")),
+        (_, "received") => Some(("ordered", "received")),
+        (Some("ordered"), "cancelled") => Some(("ordered", "needed")),
+        _ => None,
+    };
+    if let Some((before, after)) = status {
+        tx.execute("UPDATE order_items AS i SET purchase_status=?3 WHERE purchase_status=?2 AND EXISTS(
+                SELECT 1 FROM supplier_batch_items b WHERE b.batch_id=?1 AND b.source_id=i.id AND b.source_order_id=i.order_id AND b.supplier_product_id=i.special_order_product_id)",params![id,before,after])?;
+    }
+    tx.execute(
+        "UPDATE supplier_batches SET status=?2 WHERE id=?1",
+        params![id, next],
+    )?;
+    tx.commit()?;
+    Ok(Ok(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn receipt_updates_inventory_only_once() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        db.execute_batch("INSERT INTO special_order_products(name,name_key,price,cost) VALUES('Товар','товар',300,100);
+            INSERT INTO supplier_batches(status) VALUES('ordered');
+            INSERT INTO supplier_batch_items VALUES(1,5,1,1,'Товар',2,100),(1,6,2,1,'Товар',3,100);").unwrap();
+        assert!(transition(&db, 1, "received").unwrap().is_ok());
+        assert!(transition(&db, 1, "received").unwrap().is_err());
+        let stock: i64 = db
+            .query_row("SELECT stock FROM products", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(stock, 5);
+    }
+}
