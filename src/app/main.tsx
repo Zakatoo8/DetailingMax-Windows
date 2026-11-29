@@ -100,5 +100,19 @@ function Gallery() {
   </main>
 }
 
+if (windowApi && import.meta.env.PROD) {
+  document.addEventListener('contextmenu', event => {
+    if (!(event.target instanceof Element) || !event.target.closest('input, textarea, [contenteditable="true"]')) {
+      event.preventDefault()
+    }
+  })
+  document.addEventListener('keydown', event => {
+    const key = event.key.toLowerCase()
+    const browserKey = ['f5', 'f7', 'f12'].includes(key)
+    const browserShortcut = event.ctrlKey && !event.altKey && ['r', 'l', 'u', 'p', 's', 'f'].includes(key)
+    if (browserKey || browserShortcut) event.preventDefault()
+  })
+}
+
 observeRuntimeFailures()
 createRoot(document.getElementById('root')!).render(<ErrorBoundary><App /></ErrorBoundary>)

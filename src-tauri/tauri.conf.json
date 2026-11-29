@@ -13,6 +13,7 @@
       {
         "title": "DetailingMax",
         "center": true,
+        "devtools": false,
         "width": 1280,
         "height": 720,
         "minWidth": 1100,

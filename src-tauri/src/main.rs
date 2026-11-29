@@ -50,6 +50,16 @@ fn update_interface_scale(app: &tauri::AppHandle) {
     }
 }
 
+fn app_navigation(url: &tauri::Url) -> bool {
+    match (url.scheme(), url.host_str(), url.port()) {
+        ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None) => {
+            true
+        }
+        ("http", Some("127.0.0.1"), Some(1420)) => cfg!(debug_assertions),
+        _ => false,
+    }
+}
+
 fn main() {
     let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
     #[cfg(debug_assertions)]
@@ -61,6 +71,11 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry, ()>::new("local-navigation")
+                .on_navigation(|_, url| app_navigation(url))
+                .build(),
+        )
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -170,4 +185,20 @@ fn main() {
         ])
         .run(context)
         .expect("Failed to start DetailingMax");
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    #[test]
+    fn only_local_application_pages_can_open_in_the_window() {
+        let allowed = |url| app_navigation(&tauri::Url::parse(url).unwrap());
+        assert!(allowed("http://tauri.localhost/"));
+        assert!(allowed("tauri://localhost/"));
+        assert!(!allowed("file:///C:/test.html"));
+        assert!(!allowed("https://tauri.localhost.example.org/"));
+        assert!(!allowed("https://example.org/"));
+        assert!(!allowed("http://localhost:3000/"));
+    }
 }
