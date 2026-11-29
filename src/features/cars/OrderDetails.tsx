@@ -1,3 +1,5 @@
+import { clients } from '../../db/clients'
+import { Dropdown } from '../../components/ui/Dropdown'
 import { appointments, type Appointment } from '../../db/appointments'
 import { vehicles } from '../../db/vehicles'
 import { AppointmentEditor } from '../calendar/AppointmentEditor'
@@ -25,10 +27,31 @@ const stamp = new Intl.DateTimeFormat('ru-RU',{ dateStyle:'short', timeStyle:'sh
 
 export default function OrderDetails({ order, onClose, onSaved }: { order: OrderSummary; onClose: () => void; onSaved: () => void }) {
   const { choices, loadingChoices, catalogError } = useOrderChoices()
+  const [revision, setRevision] = useState(0)
   const [items, setItems] = useState<DetailLine[]>()
   const [changes, setChanges] = useState<OrderChanges[]>([])
+  const [replacement, setReplacement] = useState<number>()
+  const [directory, setDirectory] = useState<{ value: number; label: string }[]>()
+  async function loadDirectory() {
+    try {
+      const [cars, people] = await Promise.all([vehicles.list(), clients.list()])
+      const names = new Map(people.filter(client=>!client.archived).map(client=>[client.id,client.name]))
+      setDirectory(cars.filter(car=>!car.archived&&names.has(car.clientId)).map(car=>({
+        value:car.id,label:names.get(car.clientId)+' · '+car.brand+' '+car.model+' · '+car.plate,
+      })))
+    } catch { setError(copy.detailError) }
+  }
   const [note, setNote] = useState(order.note)
   const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  async function deleteOrder() {
+    if (busy.current) return
+    busy.current = true
+    setSaving(true)
+    try { await orders.remove(order.id); onSaved() }
+    catch (cause) { setDeleting(false); setError(typeof cause === 'string' ? cause : copy.detailError) }
+    finally { busy.current = false; setSaving(false) }
+  }
   const [archive, setArchive] = useState(false)
   const [saving, setSaving] = useState(false)
   const [schedule, setSchedule] = useState<{ entries: Appointment[]; vehicle: Awaited<ReturnType<typeof vehicles.list>>[number] }>()
@@ -52,6 +75,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
         stock:item.stock === null ? undefined : item.stock+item.quantity,
       })))
       setChanges(result.changes)
+      setRevision(result.revision)
     }, () => { if (alive) setError(copy.detailError) })
     return () => { alive = false }
   }, [order.id])
@@ -70,7 +94,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
     setError('')
     setArchive(false)
     try {
-      await orders.update({ id:order.id,note,status,items:items.map(line=>({
+      await orders.update({ id:order.id,revision,vehicle_id:replacement,note,status,items:items.map(line=>({
         itemId:line.itemId,source:line.source,id:line.id,quantity:line.quantity,
         name:line.source==='custom'?line.name:undefined,
         purchaseStatus:line.purchaseStatus, price:parseMoney(line.priceText)!,completed:line.completed,
@@ -84,6 +108,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
     }
   }
   function history(change: OrderChanges) {
+    if (change.kind === 'identity') return ru.orderDeletion.identityChanged
     if (change.kind === 'status') {
       const name = (value: string | null) => ru.statuses[badge[value as Status]] ?? '—'
       return copy.historyStatus(name(change.previousValue),name(change.newValue))
@@ -102,6 +127,9 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
           <h3>{ru.newOrder.customer}</h3><p>{order.name}</p><p>{formatPhone(order.phone)}</p>
           <h3>{ru.newOrder.vehicle}</h3><p><strong>{order.brand} {order.model}</strong> · {generation}</p>
           <p><OrderPlate value={order.plate} /></p>
+          {directory ? <Dropdown label={ru.orderDeletion.changeVehicle} value={replacement??''}
+            options={[{value:'',label:ru.orderDeletion.keepVehicle},...directory]} onChange={value=>setReplacement(Number(value)||undefined)}/>
+            : <Button ghost onClick={()=>void loadDirectory()}>{ru.orderDeletion.changeVehicle}</Button>}
           <p>{copy.received(stamp.format(new Date(order.receivedAt)))}</p>
           <p><Badge index={badge[order.status]} /> · {stamp.format(new Date(order.statusChangedAt))}</p>
           <label className="field"><span>{copy.note}</span><textarea value={note} onChange={event => setNote(event.target.value)} /></label>
@@ -129,6 +157,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
           <div className="order-totals"><OrderAmount total={total} />
             <Button disabled={!items || total===null} onClick={()=>void save(order.status)}>{copy.save}</Button></div>
           <div className="order-actions order-status-actions">
+            <Button ghost onClick={()=>setDeleting(true)}>{ru.orderDeletion.title}</Button>
             {steps[order.status].map(status=><Button key={status} ghost disabled={!items || total===null}
               onClick={()=>status==='archived' ? setArchive(true) : void save(status)}>{copy.steps[status]}</Button>)}
           </div>
@@ -141,6 +170,13 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
         clientId:order.clientId, vehicleId:order.vehicleId, brand:order.brand, model:order.model }}
       clients={[]} vehicles={[schedule.vehicle]} orders={[order]} onClose={()=>setSchedule(undefined)}
       onSaved={()=>setSchedule(undefined)} onOrder={()=>setSchedule(undefined)}/>}
+    {deleting && <Modal open title={ru.orderDeletion.title} onChange={open=>{if(!open&&!saving)setDeleting(false)}}>
+      <p>{ru.orderDeletion.message}</p>
+      <div className="order-actions">
+        <Button ghost disabled={saving} onClick={()=>setDeleting(false)}>{copy.cancel}</Button>
+        <Button disabled={saving} onClick={()=>void deleteOrder()}>{ru.orderDeletion.confirm}</Button>
+      </div>
+    </Modal>}
     {archive && <Modal open title={copy.archiveTitle} className="order-confirm" onChange={v=>{if(!v)setArchive(false)}}>
       <p>{copy.archiveText}</p><div className="order-actions">
         <Button ghost onClick={()=>setArchive(false)}>{copy.cancel}</Button>

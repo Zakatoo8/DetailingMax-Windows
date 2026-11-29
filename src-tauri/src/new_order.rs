@@ -158,7 +158,7 @@ fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
         }
     };
     tx.execute(
-        "INSERT INTO orders (client_id, vehicle_id) VALUES (?1, ?2)",
+        "INSERT INTO orders (id, client_id, vehicle_id) SELECT max(coalesce((SELECT max(id) FROM orders),0),coalesce((SELECT max(order_id) FROM order_deletions),0))+1,?1,?2",
         params![client_id, vehicle_id],
     )?;
     let order_id = tx.last_insert_rowid();

@@ -28,21 +28,25 @@ export interface OrderChanges {
   id: number
   actor: string
   changedAt: string
-  kind: 'status' | 'price'
+  kind: 'status' | 'price' | 'identity'
   previousValue: string | null
   newValue: string | null
 }
 interface Details {
+  revision: number
   items: Array<Omit<DraftItem, 'id'> & { id: number; sourceId: number; name: string; defaultPrice: number; stock: number | null; purchaseStatus: PurchaseStatus | null }>
   changes: OrderChanges[]
 }
 interface Edit {
+  revision: number
+  vehicle_id?: number
   id: number
   note: string
   status: OrderSummary['status']
   items: Array<DraftItem & { itemId?: number; purchaseStatus?: PurchaseStatus }>
 }
 export const orders = {
+  remove: (id: number) => invoke<void>('delete_order', { id }),
   summaries: () => invoke<OrderSummary[]>('list_order_summaries'),
   details: (id: number) => invoke<Details>('read_order_details', { id }),
   update: (edit: Edit) => invoke<void>('update_order', { edit }),

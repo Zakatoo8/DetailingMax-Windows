@@ -57,6 +57,7 @@ struct Change {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Details {
+    revision: i64,
     items: Vec<Item>,
     changes: Vec<Change>,
 }
@@ -76,6 +77,8 @@ pub struct Edit {
     note: String,
     status: String,
     items: Vec<EditedLine>,
+    vehicle_id: Option<i64>,
+    revision: Option<i64>,
 }
 
 async fn read<T: Send + 'static>(
@@ -175,6 +178,9 @@ pub async fn read_order_details(app: AppHandle, id: i64) -> Result<Details, Stri
             })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(Details {
+            revision: db.query_row("SELECT revision FROM orders WHERE id=?1", [id], |r| {
+                r.get(0)
+            })?,
             items: items(db, id)?,
             changes,
         })
@@ -231,12 +237,19 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
         return Err(SaveError::Invalid("Проверьте цены и количество позиций."));
     }
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
-    let current: String = tx
-        .query_row("SELECT status FROM orders WHERE id=?1", [edit.id], |r| {
-            r.get(0)
-        })
+    let (current, revision): (String, i64) = tx
+        .query_row(
+            "SELECT status,revision FROM orders WHERE id=?1",
+            [edit.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
         .optional()?
         .ok_or(SaveError::Invalid("Заказ не найден."))?;
+    if edit.revision.is_some_and(|expected| expected != revision) {
+        return Err(SaveError::Invalid(
+            "Заказ уже изменён. Откройте карточку заново.",
+        ));
+    }
     if !status_step(&current, &edit.status) {
         return Err(SaveError::Invalid(
             "Обновите карточку и повторите смену статуса.",
@@ -250,6 +263,49 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
         )
         .optional()?
         .unwrap_or_else(|| "Владелец".into());
+    if let Some(vehicle_id) = edit.vehicle_id {
+        let current: (i64, i64) = tx.query_row(
+            "SELECT client_id,vehicle_id FROM orders WHERE id=?1",
+            [edit.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if current.1 != vehicle_id {
+            let owner: Option<i64> = tx
+                .query_row(
+                    "SELECT v.client_id FROM vehicles v JOIN clients c ON c.id=v.client_id
+                 WHERE v.id=?1 AND v.archived=0 AND c.archived=0",
+                    [vehicle_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let owner = owner.ok_or(SaveError::Invalid(
+                "Автомобиль или клиент больше недоступны.",
+            ))?;
+            let snapshot = |client, vehicle| {
+                tx.query_row(
+                "SELECT json_object('name',c.name,'phone',c.phone,'plate',v.plate,'generationId',v.generation_id)
+                 FROM clients c CROSS JOIN vehicles v WHERE c.id=?1 AND v.id=?2",
+                params![client,vehicle], |r| r.get::<_,String>(0),
+            )
+            };
+            log(
+                &tx,
+                edit.id,
+                &actor,
+                "identity",
+                &snapshot(current.0, current.1)?,
+                &snapshot(owner, vehicle_id)?,
+            )?;
+            tx.execute(
+                "UPDATE orders SET client_id=?1,vehicle_id=?2 WHERE id=?3",
+                params![owner, vehicle_id, edit.id],
+            )?;
+            tx.execute(
+                "UPDATE appointments SET client_id=?1,vehicle_id=?2 WHERE order_id=?3",
+                params![owner, vehicle_id, edit.id],
+            )?;
+        }
+    }
     let mut history: HashMap<_, _> = items(&tx, edit.id)?
         .into_iter()
         .map(|item| (item.id, item))
@@ -303,7 +359,7 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
             params![edit.status,edit.id])?;
     }
     tx.execute(
-        "UPDATE orders SET note=?1 WHERE id=?2",
+        "UPDATE orders SET note=?1,revision=revision+1 WHERE id=?2",
         params![edit.note, edit.id],
     )?;
     tx.commit()?;
@@ -341,6 +397,8 @@ mod tests {
             &db,
             Edit {
                 id: 1,
+                vehicle_id: None,
+                revision: None,
                 note: "Заметка".into(),
                 status: "ready".into(),
                 items: vec![EditedLine {
@@ -367,10 +425,28 @@ mod tests {
             )
             .unwrap();
         assert_eq!(row, (3, 450, 2, "ready".into()));
+        let stale = save(
+            &db,
+            Edit {
+                id: 1,
+                vehicle_id: None,
+                revision: Some(0),
+                note: String::new(),
+                status: "ready".into(),
+                items: vec![],
+            },
+        );
+        assert!(matches!(stale, Err(SaveError::Invalid(_))));
+        let count: i64 = db
+            .query_row("SELECT count(*) FROM order_items", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
         save(
             &db,
             Edit {
                 id: 1,
+                vehicle_id: None,
+                revision: None,
                 note: String::new(),
                 status: "archived".into(),
                 items: vec![],
@@ -447,5 +523,72 @@ mod tests {
         eprintln!(
             "large database: seed={seeded_in:?}, summaries={orders_in:?}, product_count={products_in:?}"
         );
+    }
+}
+
+fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<bool> {
+    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    let saved = tx.execute(
+        "INSERT INTO order_deletions(order_id,actor,snapshot)
+         SELECT o.id,coalesce((SELECT value FROM settings WHERE key='user_name'),'Владелец'),
+            json_object('clientId',o.client_id,'vehicleId',o.vehicle_id,'status',o.status,
+                'note',o.note,'receivedAt',o.received_at,'items',
+                (SELECT json_group_array(json_object('name',name,'price',price,'quantity',quantity,'productId',product_id))
+                 FROM order_items WHERE order_id=o.id),'changes',
+                (SELECT json_group_array(json_object('actor',actor,'time',changed_at,'kind',kind,'before',previous_value,'after',new_value))
+                 FROM order_changes WHERE order_id=o.id))
+         FROM orders o WHERE o.id=?1", [id],
+    )?;
+    if saved == 0 {
+        return Ok(false);
+    }
+    for item in items(&tx, id)? {
+        if item.source == "stock" {
+            stock_delta(&tx, item.source_id, item.quantity)?;
+        }
+    }
+    tx.execute("DELETE FROM orders WHERE id=?1", [id])?;
+    tx.commit()?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn delete_order(app: AppHandle, id: i64) -> Result<(), String> {
+    if crate::inventory::run(app, move |db| remove_order(db, id)).await? {
+        Ok(())
+    } else {
+        Err("Заказ уже удалён или не найден.".into())
+    }
+}
+
+#[cfg(test)]
+mod deletion_tests {
+    use super::*;
+
+    #[test]
+    fn deletion_restores_stock_detaches_calendar_and_keeps_audit() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        db.execute_batch("INSERT INTO clients(name,phone) VALUES('Клиент','+79000000000');
+          INSERT INTO vehicles(client_id,generation_id,plate) VALUES(1,'lada/2114/I-2001','А111АА77');
+          INSERT INTO orders(client_id,vehicle_id) VALUES(1,1);
+          INSERT INTO products(name,stock,sale_price) VALUES('Товар',-1,0);
+          INSERT INTO order_items(order_id,kind,product_id,name,default_price,price,quantity)
+            VALUES(1,'product',1,'Товар',0,0,2);
+          INSERT INTO appointments(starts_at,duration_minutes,client_id,vehicle_id,order_id)
+            VALUES('2026-11-29T09:00:00Z',60,1,1,1);").unwrap();
+        assert!(remove_order(&db, 1).unwrap());
+        assert!(!remove_order(&db, 1).unwrap());
+        let result: (i64, Option<i64>, i64) = db
+            .query_row(
+                "SELECT (SELECT stock FROM products),order_id,
+                    (SELECT json_extract(snapshot,'$.items[0].price') FROM order_deletions)
+             FROM appointments",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(result, (1, None, 0));
     }
 }

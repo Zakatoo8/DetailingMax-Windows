@@ -133,7 +133,7 @@ fn save_record(db: &Connection, mut draft: Draft) -> rusqlite::Result<Result<(),
     tx.execute("UPDATE vehicles SET archived=0 WHERE id=?1", [vehicle])?;
     if draft.create_order && draft.order_id.is_none() {
         tx.execute(
-            "INSERT INTO orders(client_id,vehicle_id,status) VALUES(?1,?2,'planned')",
+            "INSERT INTO orders(id,client_id,vehicle_id,status) SELECT max(coalesce((SELECT max(id) FROM orders),0),coalesce((SELECT max(order_id) FROM order_deletions),0))+1,?1,?2,'planned'",
             params![client, vehicle],
         )?;
         draft.order_id = Some(tx.last_insert_rowid());
