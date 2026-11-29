@@ -1,7 +1,7 @@
 .calendar-page{height:100%;display:flex;flex-direction:column;min-height:0}
 .calendar-period{display:flex;gap:10px;align-items:center;margin-bottom:14px}
 .calendar-period .btn{padding:5px 11px}
-.calendar-scroll{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.calendar-scroll{flex:1;min-height:0;overflow:auto;}
 .calendar-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px;min-width:680px;container-type:inline-size}
 .calendar-week>section{border:1px solid var(--b);border-radius:16px;background:var(--s);padding:14px;min-height:max(370px,40cqi);text-align:left}
 .calendar-week>section[data-today=true]{border-color:var(--a)}

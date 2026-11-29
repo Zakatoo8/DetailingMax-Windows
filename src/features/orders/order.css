@@ -1,4 +1,4 @@
-.new-order-modal { min-height:min(530px,90vh);scrollbar-width:thin;scrollbar-color:var(--b) transparent; }
+.new-order-modal { min-height:min(530px,90vh); }
 .new-order-form { min-height:445px; display:flex; }
 .order-columns { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:30px;width:100%;border:0;padding:0;margin:0;min-width:0; }
 .order-details,.order-checklist { min-width:0; }
@@ -9,7 +9,7 @@
 .order-vehicle-heading { padding-top:10px; }
 .order-car-fields { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:9px; }
 .order-picker { position:relative;min-width:0; }
-.order-options { position:absolute;z-index:3;top:calc(100% - 4px);left:0;width:max(100%,185px);max-width:min(360px,80vw);max-height:212px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--b);border-radius:12px;padding:4px;box-shadow:var(--sh); }
+.order-options { position:absolute;z-index:3;top:calc(100% - 4px);left:0;width:max(100%,185px);max-width:min(360px,80vw);max-height:212px;overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--b);border-radius:12px;padding:4px;box-shadow:var(--sh); }
 .order-option { cursor:pointer;padding:8px 11px;border-radius:8px;font-size:14px;font-weight:600;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .order-option[aria-selected="true"],.order-option:hover { background:var(--s2); }
 .order-option small { font-size:10px;color:var(--accent-ink);margin-left:6px; }
