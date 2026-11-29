@@ -146,6 +146,7 @@ fn main() {
             backup::create_backup,
             legacy_import::preview_legacy,
             legacy_import::import_legacy,
+            legacy_import::legacy_supplier_history,
             auto_backups::backup_status,
             auto_backups::configure_backups,
             auto_backups::backup_now,

@@ -249,7 +249,8 @@ fn migrate_rows(
     }
     import_products(&tx, old, &mut report)?;
     import_orders(&tx, old, &mut report)?;
-    for table in ["supplier_orders", "supplier_payments", "app_settings"] {
+    import_supplier_history(&tx, old, &mut report)?;
+    for table in ["supplier_payments", "app_settings"] {
         let count = report.tables[table] as usize;
         if count > 0 {
             report.skipped += count;
@@ -322,25 +323,27 @@ mod tests {
             INSERT INTO orders(id,client_id,car_id,bay_number,bay_name,total_price,status,created_at)
               VALUES('#1',1,1,1,'Пост',100,'completed','2026-01-01T09:00:00Z');
             INSERT INTO order_checklist(order_id,task,done,price) VALUES('#1','Старый товар',1,100);
-            INSERT INTO order_items(order_id,name,client_price,cost_price) VALUES('#1','Старый товар',100,30);").unwrap();
+            INSERT INTO order_items(order_id,name,client_price,cost_price) VALUES('#1','Старый товар',100,30);
+            INSERT INTO supplier_orders(total_amount,items,status,created_at)
+              VALUES(60,json_array(json_object('name','Старый товар','quantity',2,'purchasePrice',30)),'arrived','2026-01-01T09:00:00Z');").unwrap();
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
         crate::migrations::migrate(&mut db).unwrap();
         let preview = migrate_rows(&db, &old, "fixture".to_owned(), false).unwrap();
-        assert_eq!((preview.added, preview.skipped), (4, 0));
+        assert_eq!((preview.added, preview.skipped), (5, 0));
         let count: i64 = db
             .query_row("SELECT count(*) FROM clients", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 0);
         let imported = migrate_rows(&db, &old, "fixture".to_owned(), true).unwrap();
-        assert_eq!(imported.added, 4);
+        assert_eq!(imported.added, 5);
         let order: (String,i64,i64,i64) = db.query_row(
             "SELECT o.status,i.price,i.completed,(SELECT stock FROM products) FROM orders o JOIN order_items i ON i.order_id=o.id",
             [],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
         ).unwrap();
         assert_eq!(order, ("archived".into(), 10000, 1, 1));
         let repeat = migrate_rows(&db, &old, "fixture".to_owned(), true).unwrap();
-        assert_eq!((repeat.added, repeat.merged), (0, 4));
+        assert_eq!((repeat.added, repeat.merged), (0, 5));
         let car: (String, String) = db
             .query_row("SELECT plate,generation_id FROM vehicles", [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
@@ -520,4 +523,148 @@ fn import_orders(tx: &Transaction<'_>, old: &Connection, report: &mut Report) ->
         report.added += 1;
     }
     Ok(())
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OldSupplierItem {
+    name: String,
+    quantity: i64,
+    purchase_price: i64,
+}
+
+#[derive(Serialize, serde::Deserialize)]
+struct HistoricalLine {
+    name: String,
+    quantity: i64,
+    cost: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoricalPurchase {
+    source: String,
+    old_id: i64,
+    status: String,
+    created_at: String,
+    received_at: Option<String>,
+    notes: String,
+    total: i64,
+    items: Vec<HistoricalLine>,
+}
+
+fn import_supplier_history(
+    tx: &Transaction<'_>,
+    old: &Connection,
+    report: &mut Report,
+) -> Result<(), Error> {
+    let mut stmt=old.prepare("SELECT id,status,created_at,received_at,notes,total_amount,items FROM supplier_orders ORDER BY id")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let present: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM legacy_supplier_history WHERE source=?1 AND old_id=?2)",
+            params![report.source, id],
+            |r| r.get(0),
+        )?;
+        if present {
+            report.merged += 1;
+            continue;
+        }
+        let status: String = row.get(1)?;
+        let created: String = row.get(2)?;
+        let received: Option<String> = row.get(3)?;
+        let raw: String = row.get(6)?;
+        let validated = serde_json::from_str::<Vec<OldSupplierItem>>(&raw)
+            .ok()
+            .and_then(|items| {
+                if items.is_empty() {
+                    return None;
+                }
+                items
+                    .into_iter()
+                    .map(|item| {
+                        let cost = cents(item.purchase_price)?;
+                        if item.name.trim().is_empty()
+                            || !(1..=crate::new_order::MAX_MONEY).contains(&item.quantity)
+                        {
+                            return None;
+                        }
+                        Some(HistoricalLine {
+                            name: item.name,
+                            quantity: item.quantity,
+                            cost,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()
+            });
+        let Some(items) = validated else {
+            report.issue(format!("Закупка №{id}: неполные или некорректные позиции."));
+            continue;
+        };
+        let total = items
+            .iter()
+            .try_fold(0_i64, |sum, i| {
+                sum.checked_add(i.cost.checked_mul(i.quantity)?)
+            })
+            .filter(|n| *n <= crate::new_order::MAX_MONEY);
+        let declared: i64 = row.get(5)?;
+        if !matches!(status.as_str(), "pending" | "arrived")
+            || !total.is_some_and(|amount| declared == 0 || cents(declared) == Some(amount))
+        {
+            report.issue(format!(
+                "Закупка №{id}: неизвестный статус или не сходится сумма."
+            ));
+            continue;
+        }
+        tx.execute(
+            "INSERT INTO legacy_supplier_history VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+            params![
+                report.source,
+                id,
+                status,
+                created,
+                received,
+                row.get::<_, String>(4)?,
+                total,
+                serde_json::to_string(&items)?
+            ],
+        )?;
+        report.added += 1;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn legacy_supplier_history(app: AppHandle) -> Result<Vec<HistoricalPurchase>, String> {
+    crate::inventory::run(app, |db| {
+        let mut stmt = db.prepare(
+            "SELECT source,old_id,status,created_at,received_at,notes,total,items
+            FROM legacy_supplier_history ORDER BY created_at DESC,old_id DESC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                let json: String = r.get(7)?;
+                let items = serde_json::from_str(&json).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        7,
+                        rusqlite::types::Type::Text,
+                        Box::new(e),
+                    )
+                })?;
+                Ok(HistoricalPurchase {
+                    source: r.get(0)?,
+                    old_id: r.get(1)?,
+                    status: r.get(2)?,
+                    created_at: r.get(3)?,
+                    received_at: r.get(4)?,
+                    notes: r.get(5)?,
+                    total: r.get(6)?,
+                    items,
+                })
+            })?
+            .collect();
+        rows
+    })
+    .await
 }

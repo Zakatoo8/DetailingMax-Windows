@@ -12,12 +12,23 @@ interface Batch {
   createdAt: string
   items: { name: string; quantity: number; cost: number | null }[]
 }
+interface HistoricalPurchase {
+  source: string
+  oldId: number
+  status: 'pending' | 'arrived'
+  createdAt: string
+  receivedAt: string | null
+  notes: string
+  total: number
+  items: { name: string; quantity: number; cost: number }[]
+}
 const copy = ru.supplierBatches
 const steps: Record<Status, Status[]> = {
   draft: ['ordered', 'cancelled'], ordered: ['received', 'cancelled'], received: [], cancelled: [],
 }
 
 export function SupplierBatches({ onChanged }: { onChanged: () => void }) {
+  const [history, setHistory] = useState<HistoricalPurchase[]>([])
   const [batches, setBatches] = useState<Batch[]>([])
   const [filter, setFilter] = useState('all')
   const [pending, setPending] = useState(false)
@@ -27,6 +38,10 @@ export function SupplierBatches({ onChanged }: { onChanged: () => void }) {
     let live = true
     void invoke<Batch[]>('list_batches').then(
       rows => { if (live) setBatches(rows) },
+      () => { if (live) setError(copy.error) },
+    )
+    void invoke<HistoricalPurchase[]>('legacy_supplier_history').then(
+      rows => { if (live) setHistory(rows) },
       () => { if (live) setError(copy.error) },
     )
     return () => { live = false }
@@ -57,5 +72,15 @@ export function SupplierBatches({ onChanged }: { onChanged: () => void }) {
           onClick={()=>void action('transition_batch',{id:batch.id,next})}>{copy.action[next]}</Button>)}</div>
       </section>
     })}
+    {history.length>0&&<details className="inventory-purchases">
+      <summary>{copy.legacyHistory}</summary>
+      {history.filter(item=>filter==='all'||filter===(item.status==='arrived'?'received':'ordered')).map(item=>
+        <section className="inventory-form" key={item.source+':'+item.oldId}>
+          <strong>№{item.oldId} · {copy.status[item.status==='arrived'?'received':'ordered']} · {new Date(item.createdAt).toLocaleDateString('ru-RU')}</strong>
+          {item.items.map((line,i)=><div key={i}>{line.name} × {line.quantity} · {formatMoney(line.cost)}</div>)}
+          {item.notes&&<p>{item.notes}</p>}
+          <p>{copy.total} {formatMoney(item.total)}</p>
+        </section>)}
+    </details>}
   </details>
 }

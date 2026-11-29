@@ -7,6 +7,7 @@ export const ru = {
     counts: (added:number,merged:number,skipped:number) => 'Добавлено: '+added+' · Объединено: '+merged+' · Пропущено: '+skipped,
   },
   supplierBatches: {
+    legacyHistory: 'История из DetailingManager',
     title: 'Закупки у поставщика', collect: 'Собрать черновик', filter: 'Статус закупки', all: 'Все',
     total: 'Итого', unknown: 'Цена неизвестна', error: 'Не удалось выполнить действие с закупкой.',
     status: {draft:'Черновик',ordered:'Заказано',received:'Получено',cancelled:'Отменено'},
