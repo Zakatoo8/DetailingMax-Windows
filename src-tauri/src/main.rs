@@ -51,13 +51,11 @@ fn update_interface_scale(app: &tauri::AppHandle) {
 }
 
 fn app_navigation(url: &tauri::Url) -> bool {
-    match (url.scheme(), url.host_str(), url.port()) {
-        ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None) => {
-            true
-        }
-        ("http", Some("127.0.0.1"), Some(1420)) => cfg!(debug_assertions),
-        _ => false,
-    }
+    let origin = (url.scheme(), url.host_str(), url.port());
+    matches!(
+        origin,
+        ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None)
+    ) || (cfg!(debug_assertions) && origin == ("http", Some("127.0.0.1"), Some(1420)))
 }
 
 fn main() {

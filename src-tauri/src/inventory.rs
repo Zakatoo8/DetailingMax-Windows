@@ -1,5 +1,5 @@
 use crate::settings::with_db;
-use rusqlite::{params, Connection, Transaction, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
@@ -147,12 +147,60 @@ pub async fn set_purchase_status(app: AppHandle, id: i64, status: String) -> Res
     if !matches!(status.as_str(), "needed" | "ordered" | "received") {
         return Err("Неизвестный статус закупки.".into());
     }
-    run(app, move |db| {
-        let count = db.execute("UPDATE order_items AS i SET purchase_status=?2
-            WHERE i.id=?1 AND i.special_order_product_id IS NOT NULL AND NOT EXISTS(
-              SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
-              WHERE b.source_id=i.id AND b.source_order_id=i.order_id AND s.status IN ('ordered','received'))",
-            params![id,status])?;
-        Ok(count != 0)
-    }).await?.then_some(()).ok_or_else(|| "Позиция отсутствует или управляется закупкой у поставщика.".into())
+    run(app, move |db| change_purchase_status(db, id, &status))
+        .await?
+        .then_some(())
+        .ok_or_else(|| "Позиция отсутствует или управляется закупкой у поставщика.".into())
+}
+
+fn change_purchase_status(db: &Connection, id: i64, status: &str) -> rusqlite::Result<bool> {
+    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    let item: Option<(i64, String)> = tx.query_row(
+        "SELECT i.order_id,i.purchase_status FROM order_items i
+         WHERE i.id=?1 AND i.special_order_product_id IS NOT NULL AND NOT EXISTS(
+           SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
+           WHERE b.source_id=i.id AND b.source_order_id=i.order_id AND s.status IN ('ordered','received'))",
+        [id], |r| Ok((r.get(0)?, r.get(1)?)),
+    ).optional()?;
+    let Some((order_id, current)) = item else {
+        return Ok(false);
+    };
+    if current != status {
+        tx.execute(
+            "UPDATE order_items SET purchase_status=?2 WHERE id=?1",
+            params![id, status],
+        )?;
+        tx.execute(
+            "UPDATE orders SET revision=revision+1 WHERE id=?1",
+            [order_id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod purchase_tests {
+    use super::*;
+
+    #[test]
+    fn manual_status_changes_invalidate_open_order_cards() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        db.execute_batch("INSERT INTO clients(name,phone) VALUES('Клиент','+79000000000');
+            INSERT INTO vehicles(client_id,generation_id,plate) VALUES(1,'lada/2114/I-2001','А111АА77');
+            INSERT INTO orders(client_id,vehicle_id) VALUES(1,1);
+            INSERT INTO special_order_products(name,name_key,price) VALUES('Товар','товар',100);
+            INSERT INTO order_items(order_id,kind,special_order_product_id,name,default_price,price,quantity,purchase_status)
+              VALUES(1,'product',1,'Товар',100,100,1,'needed');").unwrap();
+        assert!(change_purchase_status(&db, 1, "ordered").unwrap());
+        assert!(change_purchase_status(&db, 1, "ordered").unwrap());
+        assert!(!change_purchase_status(&db, 2, "ordered").unwrap());
+        let (revision,status):(i64,String)=db.query_row(
+            "SELECT o.revision,i.purchase_status FROM orders o JOIN order_items i ON i.order_id=o.id",
+            [],|r|Ok((r.get(0)?,r.get(1)?))
+        ).unwrap();
+        assert_eq!((revision, status.as_str()), (1, "ordered"));
+    }
 }

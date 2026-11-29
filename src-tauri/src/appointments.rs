@@ -83,6 +83,12 @@ fn save_record(db: &Connection, mut draft: Draft) -> rusqlite::Result<Result<(),
     {
         return Ok(Err("Проверьте данные записи.".into()));
     }
+    let Ok(start) = chrono::DateTime::parse_from_rfc3339(&draft.starts_at) else {
+        return Ok(Err("Укажите точную дату и время записи.".into()));
+    };
+    draft.starts_at = start
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
     let valid:bool=tx.query_row("SELECT julianday(?1) IS NOT NULL AND EXISTS(SELECT 1 FROM vehicle_catalog WHERE kind='generation' AND id=?2)",
           params![draft.starts_at,draft.generation_id],|r|r.get(0))?;
@@ -131,6 +137,22 @@ fn save_record(db: &Connection, mut draft: Draft) -> rusqlite::Result<Result<(),
         ));
     }
     tx.execute("UPDATE vehicles SET archived=0 WHERE id=?1", [vehicle])?;
+    if draft.id.is_none() {
+        let duplicate: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM appointments WHERE vehicle_id=?1
+             AND julianday(starts_at)=julianday(?2) AND duration_minutes=?3 AND bay_id IS ?4)",
+            params![
+                vehicle,
+                draft.starts_at,
+                draft.duration_minutes,
+                draft.bay_id
+            ],
+            |r| r.get(0),
+        )?;
+        if duplicate {
+            return Ok(Err("Для этого автомобиля уже есть такая запись.".into()));
+        }
+    }
     if draft.create_order && draft.order_id.is_none() {
         tx.execute(
             "INSERT INTO orders(id,client_id,vehicle_id,status) SELECT max(coalesce((SELECT max(id) FROM orders),0),coalesce((SELECT max(order_id) FROM order_deletions),0))+1,?1,?2,'planned'",
@@ -215,7 +237,17 @@ mod tests {
         db.execute_batch("INSERT INTO work_resources(kind,name) VALUES('bay','Пост 1'),('bay','Пост 2'),('worker','Мастер');").unwrap();
         let mut first = draft("2026-11-29T09:00:00.000Z", Some(1), false);
         first.create_order = true;
+        assert!(save_record(&db, draft("now", None, false))
+            .unwrap()
+            .is_err());
         save_record(&db, first).unwrap().unwrap();
+        let mut retry = draft("2026-11-29T12:00:00+03:00", Some(1), true);
+        retry.create_order = true;
+        assert!(save_record(&db, retry).unwrap().is_err());
+        let orders: i64 = db
+            .query_row("SELECT count(*) FROM orders", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(orders, 1);
         assert!(
             save_record(&db, draft("2026-11-29T09:30:00.000Z", Some(1), false))
                 .unwrap()

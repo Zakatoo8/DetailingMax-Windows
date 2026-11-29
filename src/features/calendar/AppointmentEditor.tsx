@@ -1,4 +1,4 @@
-import { useEffect,useState,type FormEvent } from 'react'
+import { useEffect,useRef,useState,type FormEvent } from 'react'
 import { Button,Field,Modal } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
 import { scheduling,type WorkResource } from '../../db/scheduling'
@@ -39,6 +39,7 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
   const [comment,setComment]=useState(initial?.comment??'')
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
+  const saving=useRef(false)
   const [deleting,setDeleting]=useState(false)
   const brands=useCatalogOptions(null)
   const models=useCatalogOptions(brand||undefined)
@@ -50,10 +51,11 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
   const availableOrders=orders.filter(order=>normalizePlate(plate)===order.plate&&normalizePhone(phone)===order.phone)
   async function save(event:FormEvent){
     event.preventDefault()
-    if(busy)return
+    if(saving.current)return
     if(!resourcesReady||!Number.isInteger(duration)||duration<1||duration>1440||!name.trim()||!isValidPhone(phone)||!isValidPlate(plate)||!selectedGeneration||!Number.isFinite(startDate.getTime())){
       setError('Проверьте дату, клиента и автомобиль.');return
     }
+    saving.current=true
     setBusy(true)
     try{
       await appointments.save({id:entry?.id,startsAt:startDate.toISOString(),durationMinutes:duration,
@@ -61,7 +63,7 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
         orderId:seed?.orderId??(availableOrders.some(order=>order.id===orderId)?orderId:null),comment})
       onSaved()
     }catch(error){setError(typeof error==='string'?error:'Не удалось сохранить запись.')}
-    finally{setBusy(false)}
+    finally{saving.current=false;setBusy(false)}
   }
   return <Modal open title={entry?'Запись в календаре':'Новая запись'} onChange={open=>{if(!open&&!busy)onClose()}}>
     <form className="new-order-form calendar-editor" onSubmit={save}>
