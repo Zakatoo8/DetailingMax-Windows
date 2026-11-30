@@ -1,0 +1,312 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+#if DESIGN_PREVIEW
+        if (args.Length == 1)
+        {
+            using (var window = new InstallerWindow(true))
+            {
+                window.ShowInTaskbar = false;
+                window.StartPosition = FormStartPosition.Manual;
+                window.Location = new Point(-2000, -2000);
+                window.Show();
+                Application.DoEvents();
+                using (var canvas = new Bitmap(window.ClientSize.Width, window.ClientSize.Height))
+                {
+                    window.DrawToBitmap(canvas, window.ClientRectangle);
+                    canvas.Save(args[0], System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+            return;
+        }
+#endif
+        Application.Run(new InstallerWindow());
+    }
+}
+
+internal sealed class InstallerWindow : Form
+{
+    private static readonly Color Paper = Color.FromArgb(247, 247, 246);
+    private static readonly Color Ink = Color.FromArgb(20, 20, 20);
+    private static readonly Color Muted = Color.FromArgb(100, 100, 96);
+    private readonly Label step, heading, description, pathLabel;
+    private readonly Button primary, secondary, close;
+    private readonly ProgressStrip progress;
+    private string destination;
+    private bool busy, installed;
+
+    public InstallerWindow(bool previewFresh = false)
+    {
+        Text = "DetailingMax";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(760, 400);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        FormBorderStyle = FormBorderStyle.None;
+        BackColor = Paper;
+        Font = new Font("Segoe UI", 10);
+        var installedPath = previewFresh ? null : ReadInstalledPath();
+        destination = installedPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DetailingMax");
+
+        var sidebar = new Panel { Bounds = new Rectangle(0, 0, 220, 400), BackColor = Ink, TabStop = false };
+        Controls.Add(sidebar);
+        sidebar.Controls.Add(LabelAt("D", 27, 64, 165, 82, 48, Color.FromArgb(205, 172, 122), true));
+        sidebar.Controls.Add(LabelAt("DetailingMax", 29, 153, 185, 34, 18, Paper, true));
+        sidebar.Controls.Add(LabelAt("ДЕТЕЙЛИНГ-СТУДИЯ", 30, 196, 180, 28, 9, Color.FromArgb(205, 172, 122), true));
+        sidebar.Controls.Add(LabelAt("WINDOWS / X64", 30, 349, 175, 24, 9, Color.FromArgb(190, 190, 184), false));
+
+        close = ButtonAt("×", 710, 13, 34, 30, Paper, Ink);
+        close.AccessibleName = "Закрыть";
+        close.Click += delegate { Close(); };
+        step = LabelAt("УСТАНОВКА  /  01", 254, 48, 410, 25, 10, Color.FromArgb(118, 87, 53), true);
+        heading = LabelAt("Установить DetailingMax", 251, 81, 474, 52, 25, Ink, true);
+        description = LabelAt("Заказы, клиенты, календарь и склад.\nВсё хранится на этом компьютере.", 254, 146, 457, 65, 12, Muted, false);
+        pathLabel = LabelAt("Папка установки"+Environment.NewLine+destination, 254, 215, 455, 62, 10, Muted, false);
+        pathLabel.AutoEllipsis = true;
+        progress = new ProgressStrip { Bounds = new Rectangle(254, 231, 454, 8), Visible = false };
+        secondary = ButtonAt("Выбрать папку", 254, 312, 144, 45, Color.FromArgb(236, 236, 232), Ink);
+        primary = ButtonAt("Установить", 542, 312, 166, 45, Ink, Paper);
+        Controls.AddRange(new Control[] { step, heading, description, pathLabel, progress, secondary, primary, close });
+        primary.Click += async delegate
+        {
+            if (installed)
+            {
+                try { Process.Start(Path.Combine(destination, "detailingmax.exe")); Close(); }
+                catch (Exception) { ShowError("Не удалось открыть DetailingMax. Запустите его из меню «Пуск»."); }
+            }
+            else await Install();
+        };
+        secondary.Click += delegate
+        {
+            if (installed) { Close(); return; }
+            using (var dialog = new FolderBrowserDialog())
+            {
+                dialog.Description = "Выберите папку, в которой создать папку DetailingMax.";
+                dialog.ShowNewFolderButton = true;
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    destination = Path.Combine(dialog.SelectedPath, "DetailingMax");
+                    pathLabel.Text = "Папка установки"+Environment.NewLine+destination;
+                }
+            }
+        };
+        if (installedPath != null)
+        {
+            secondary.Visible = false;
+            heading.Text = "Обновить DetailingMax";
+            primary.Text = "Обновить";
+        }
+        AcceptButton = primary;
+        FormClosing += delegate(object sender, FormClosingEventArgs args) { if (busy) args.Cancel = true; };
+        KeyPreview = true;
+        KeyDown += delegate(object sender, KeyEventArgs args) { if (args.KeyCode == Keys.Escape && !busy) Close(); };
+        MouseDown += DragWindow;
+        sidebar.MouseDown += DragWindow;
+    }
+
+    private void DragWindow(object sender, MouseEventArgs args)
+    {
+        if (args.Button != MouseButtons.Left) return;
+        ReleaseCapture();
+        SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+
+    private static Label LabelAt(string value, int x, int y, int w, int h, int size, Color color, bool bold)
+    {
+        return new Label { Text = value, Bounds = new Rectangle(x,y,w,h), ForeColor = color,
+            BackColor = Color.Transparent, Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular) };
+    }
+
+    private static Button ButtonAt(string value, int x, int y, int w, int h, Color background, Color foreground)
+    {
+        return new PaintedButton { Text = value, Bounds = new Rectangle(x,y,w,h), BackColor = background,
+            ForeColor = foreground, Cursor = Cursors.Hand, FlatStyle = FlatStyle.Flat };
+    }
+
+    private static string ReadInstalledPath()
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DetailingMax"))
+        {
+            var path = key == null ? "" : Convert.ToString(key.GetValue("InstallLocation")).Trim('"');
+            return Path.IsPathRooted(path) ? path : null;
+        }
+    }
+
+    private async Task Install()
+    {
+        if (busy) return;
+        busy = true;
+        primary.Enabled = secondary.Enabled = close.Enabled = false;
+        pathLabel.Visible = false;
+        progress.Visible = true;
+        step.Text = "УСТАНОВКА  /  02";
+        heading.Text = "Устанавливаем";
+        description.Text = "Готовим приложение и проверяем WebView2.\nЭто может занять несколько минут.";
+        try
+        {
+            var folder = destination;
+            await Task.Run(() => RunPayload(folder));
+            destination = ReadInstalledPath() ?? destination;
+            if (!File.Exists(Path.Combine(destination, "detailingmax.exe")))
+                throw new IOException("Программа не найдена после установки.");
+            installed = true;
+            step.Text = "УСТАНОВКА  /  03";
+            heading.Text = "DetailingMax готов";
+            description.Text = "Можно открыть приложение сейчас.\nЯрлык также доступен в меню «Пуск».";
+            primary.Text = "Открыть";
+            secondary.Text = "Закрыть";
+            secondary.Visible = true;
+        }
+        catch (Exception error) { ShowError(error.Message); }
+        finally
+        {
+            progress.Visible = false;
+            busy = false;
+            primary.Enabled = secondary.Enabled = close.Enabled = true;
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        heading.Text = "Не удалось завершить";
+        description.Text = message;
+        step.Text = "УСТАНОВКА  /  ПРОВЕРКА";
+        primary.Text = installed ? "Открыть" : "Повторить";
+        pathLabel.Visible = !installed;
+    }
+
+    private static void RunPayload(string destination)
+    {
+        var temporary = Path.Combine(Path.GetTempPath(), "DetailingMax-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporary);
+        var payload = Path.Combine(temporary, "setup.exe");
+        try
+        {
+            using (var source = File.OpenRead(Assembly.GetExecutingAssembly().Location))
+            {
+                source.Seek(-48, SeekOrigin.End);
+                using (var reader = new BinaryReader(source))
+                {
+                    var length = reader.ReadInt64();
+                    var digest = reader.ReadBytes(32);
+                    var marker = Encoding.ASCII.GetString(reader.ReadBytes(8));
+                    if (marker != "DMSETUP1" || length <= 0 || length > source.Length - 48)
+                        throw new IOException("Пакет установки повреждён.");
+                    source.Seek(-48 - length, SeekOrigin.End);
+                    using (var output = File.Create(payload))
+                    using (var sha = SHA256.Create())
+                    {
+                        var buffer = new byte[65536];
+                        while (length > 0)
+                        {
+                            var count = source.Read(buffer, 0, (int)Math.Min(length,buffer.Length));
+                            if (count == 0) throw new EndOfStreamException();
+                            output.Write(buffer,0,count);
+                            sha.TransformBlock(buffer,0,count,buffer,0);
+                            length -= count;
+                        }
+                        sha.TransformFinalBlock(new byte[0],0,0);
+                        if (!String.Equals(Convert.ToBase64String(sha.Hash),Convert.ToBase64String(digest),StringComparison.Ordinal))
+                            throw new IOException("Контрольная сумма пакета не совпала.");
+                    }
+                }
+            }
+            var settings = new ProcessStartInfo(payload, "/S /D=" + destination) {
+                UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
+            using (var runner = Process.Start(settings))
+            {
+                runner.WaitForExit();
+                if (runner.ExitCode != 0) throw new IOException("Установка завершилась ошибкой (код " + runner.ExitCode + ").");
+            }
+        }
+        finally
+        {
+            if (File.Exists(payload)) File.Delete(payload);
+            if (Directory.Exists(temporary)) Directory.Delete(temporary);
+        }
+    }
+}
+
+internal sealed class PaintedButton : Button
+{
+    private bool hover;
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var canvas = e.Graphics;
+        canvas.SmoothingMode = SmoothingMode.AntiAlias;
+        canvas.Clear(Parent.BackColor);
+        var w = Width - 1;
+        var h = Height - 1;
+        const int d = 18;
+        using (var outline = new GraphicsPath())
+        {
+            outline.AddArc(0,0,d,d,180,90);
+            outline.AddArc(w-d,0,d,d,270,90);
+            outline.AddArc(w-d,h-d,d,d,0,90);
+            outline.AddArc(0,h-d,d,d,90,90);
+            outline.CloseFigure();
+            using (var brush = new SolidBrush(!Enabled ? Color.FromArgb(227,227,223) : hover && BackColor.GetBrightness()<.4f ? Color.FromArgb(52,47,40) : BackColor))
+                canvas.FillPath(brush,outline);
+            if (Focused && ShowFocusCues)
+                using (var pen = new Pen(Color.FromArgb(168,135,90), 1.5f)) canvas.DrawPath(pen,outline);
+        }
+        TextRenderer.DrawText(canvas, Text, Font, ClientRectangle, Enabled ? ForeColor : Color.FromArgb(100,100,96),
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+    }
+}
+
+internal sealed class ProgressStrip : Control
+{
+    private readonly Timer timer = new Timer { Interval = 20 };
+    private int position;
+
+    public ProgressStrip()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        timer.Tick += delegate { position = (position + 5) % (Width + 125); Invalidate(); };
+        VisibleChanged += delegate { timer.Enabled = Visible; };
+    }
+
+    protected override void OnPaint(PaintEventArgs args)
+    {
+        args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        args.Graphics.Clear(Parent.BackColor);
+        using (var track = new Pen(Color.FromArgb(230,230,227),6))
+        using (var marker = new Pen(Color.FromArgb(168,135,90),6))
+        {
+            track.StartCap = track.EndCap = LineCap.Round;
+            marker.StartCap = marker.EndCap = LineCap.Round;
+            args.Graphics.DrawLine(track, 4, 4, Width-4, 4);
+            var start = Math.Max(4, position-120);
+            var end = Math.Min(Width-4,position);
+            if (end>start) args.Graphics.DrawLine(marker,start,4,end,4);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) timer.Dispose();
+        base.Dispose(disposing);
+    }
+}

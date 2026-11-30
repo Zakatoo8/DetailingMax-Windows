@@ -44,3 +44,14 @@ npm run tauri build -- --bundles nsis
 - [Сверка и выпуск 0.1.0](REPORT-этап-9.md)
 - [Бета 0.2.0](REPORT-этап-10.md)
 - [Прайс поставщика и проверка замены](REPORT-этап-11.md)
+
+### Автономный EXE для заказчика
+
+Соберите внутренний автономный пакет и упакуйте его в собственный графический мастер:
+
+```powershell
+npm run tauri build -- --config src-tauri/tauri.offline.conf.json
+pwsh -NoProfile -File src-tauri/custom-installer/pack.ps1
+```
+
+Передавайте только `src-tauri/target/customer/Offline/DetailingMax.exe`. Мастер Windows Forms показывает собственные экраны, проверяет SHA-256 встроенного пакета и запускает NSIS скрыто. Встроенный WebView2 не требует скачивания. Сборка мастера использует компилятор .NET Framework из Windows. Управление существующей установкой сохраняет путь из реестра.
