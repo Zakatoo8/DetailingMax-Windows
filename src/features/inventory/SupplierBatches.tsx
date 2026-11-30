@@ -28,7 +28,7 @@ const steps: Record<Status, Status[]> = {
   draft: ['ordered', 'cancelled'], ordered: ['received', 'cancelled'], received: [], cancelled: [],
 }
 
-export function SupplierBatches({ onChanged }: { onChanged: () => void }) {
+export function SupplierBatches({ onChanged, dataRevision }: { onChanged: () => void; dataRevision:number }) {
   const [history, setHistory] = useState<HistoricalPurchase[]>([])
   const [batches, setBatches] = useState<Batch[]>([])
   const [filter, setFilter] = useState('all')
@@ -46,7 +46,7 @@ export function SupplierBatches({ onChanged }: { onChanged: () => void }) {
       () => { if (live) setError(copy.error) },
     )
     return () => { live = false }
-  }, [revision])
+  }, [revision,dataRevision])
   async function action(command: string, args?: {id: number; next: Status}) {
     setPending(true)
     setError('')

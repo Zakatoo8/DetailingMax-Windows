@@ -42,7 +42,7 @@ export function Statistics() {
       invoke<Payment[]>('payment_statistics',{start:bounds[0],end:bounds[1]}),
       invoke<Batch[]>('list_batches'),
     ]).then(([orders,payments,batches])=>{
-      if(live)setSummary({orders:orders.filter(o=>o.receivedAt>=bounds[0]&&o.receivedAt<bounds[1]),payments,batches})
+      if(live)setSummary({orders:orders.filter(o=>Date.parse(o.receivedAt)>=Date.parse(bounds[0])&&Date.parse(o.receivedAt)<Date.parse(bounds[1])),payments,batches})
     },()=>{if(live)setError('Не удалось загрузить статистику.')})
     return ()=>{live=false}
   },[bounds])

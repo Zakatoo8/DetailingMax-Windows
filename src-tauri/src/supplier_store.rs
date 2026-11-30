@@ -170,6 +170,13 @@ pub fn prune(tx: &Transaction<'_>) -> rusqlite::Result<()> {
            AND NOT EXISTS (
              SELECT 1 FROM special_order_products p JOIN order_items i ON i.special_order_product_id=p.id
              WHERE p.price_list_id=price_lists.id
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM special_order_products p
+             WHERE p.price_list_id=price_lists.id AND (
+               EXISTS(SELECT 1 FROM supplier_batch_items b WHERE b.supplier_product_id=p.id)
+               OR EXISTS(SELECT 1 FROM supplier_stock_links l WHERE l.supplier_product_id=p.id)
+             )
            )",
         [],
     )?;
@@ -565,5 +572,33 @@ mod tests {
             .unwrap()
             .exists([])
             .unwrap());
+    }
+}
+
+#[cfg(test)]
+mod batch_price_history_tests {
+    use super::*;
+    #[test]
+    fn pruning_keeps_price_lists_referenced_by_manual_purchases() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        db.execute_batch("INSERT INTO price_lists(id,file_name,is_current,items_count)
+            VALUES(1,'used',0,1),(2,'old',0,0),(3,'new',0,0),(4,'newer',0,0),(5,'active',1,0);
+            INSERT INTO special_order_products(id,price_list_id,name,name_key,cost) VALUES(1,1,'Товар','товар',100);
+            INSERT INTO supplier_batches(status) VALUES('ordered');
+            INSERT INTO supplier_batch_items VALUES(1,-1,0,1,'Товар',2,100);").unwrap();
+        let tx = db.transaction().unwrap();
+        prune(&tx).unwrap();
+        tx.commit().unwrap();
+        let ids: (bool, bool) = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM price_lists WHERE id=1),
+            EXISTS(SELECT 1 FROM price_lists WHERE id=2)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(ids, (true, false));
     }
 }
