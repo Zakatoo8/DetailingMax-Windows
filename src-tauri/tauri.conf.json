@@ -38,10 +38,7 @@
         "headerImage": "icons/installer-header.bmp",
         "sidebarImage": "icons/installer-sidebar.bmp",
         "compression": "lzma",
-        "languages": [
-          "Russian",
-          "English"
-        ],
+        "languages": ["Russian"],
         "installMode": "currentUser",
         "installerHooks": "nsis-hooks.nsh"
       }

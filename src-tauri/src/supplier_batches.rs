@@ -9,6 +9,7 @@ pub struct Batch {
     id: i64,
     status: String,
     created_at: String,
+    paid: i64,
     items: Vec<BatchItem>,
 }
 
@@ -22,12 +23,12 @@ struct BatchItem {
 #[tauri::command]
 pub async fn list_batches(app: AppHandle) -> Result<Vec<Batch>, String> {
     run(app, |db| {
-        let mut batches = db.prepare("SELECT id,status,created_at FROM supplier_batches ORDER BY id DESC")?;
+        let mut batches = db.prepare("SELECT id,status,created_at,coalesce((SELECT sum(amount) FROM supplier_batch_payments WHERE batch_id=s.id),0) FROM supplier_batches s ORDER BY id DESC")?;
         let mut items = db.prepare("SELECT min(name),sum(quantity),cost FROM supplier_batch_items WHERE batch_id=?1 GROUP BY supplier_product_id,cost ORDER BY min(name)")?;
         let result = batches.query_map([], |r| {
             let id = r.get(0)?;
             let rows = items.query_map([id], |r| Ok(BatchItem {name:r.get(0)?,quantity:r.get(1)?,cost:r.get(2)?}))?.collect::<rusqlite::Result<_>>()?;
-            Ok(Batch {id,status:r.get(1)?,created_at:r.get(2)?,items:rows})
+            Ok(Batch {id,status:r.get(1)?,created_at:r.get(2)?,paid:r.get(3)?,items:rows})
         })?.collect();
         result
     }).await
@@ -39,14 +40,14 @@ pub async fn collect_batch(app: AppHandle) -> Result<(), String> {
         let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
         tx.execute("INSERT OR IGNORE INTO supplier_batches(status) VALUES('draft')", [])?;
         let id:i64=tx.query_row("SELECT id FROM supplier_batches WHERE status='draft'", [], |r|r.get(0))?;
-        tx.execute("DELETE FROM supplier_batch_items WHERE batch_id=?1",[id])?;
+        tx.execute("DELETE FROM supplier_batch_items WHERE batch_id=?1 AND source_order_id!=0",[id])?;
         let count=tx.execute("INSERT INTO supplier_batch_items
             SELECT ?1,i.id,i.order_id,i.special_order_product_id,i.name,i.quantity,p.cost
             FROM order_items i JOIN special_order_products p ON p.id=i.special_order_product_id
             JOIN orders o ON o.id=i.order_id WHERE i.purchase_status='needed' AND o.status!='archived'
             AND NOT EXISTS(SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
                 WHERE b.source_id=i.id AND b.source_order_id=i.order_id AND s.status='ordered')",[id])?;
-        if count==0 {tx.execute("DELETE FROM supplier_batches WHERE id=?1",[id])?;}
+        if count==0 {tx.execute("DELETE FROM supplier_batches WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM supplier_batch_items WHERE batch_id=?1)",[id])?;}
         tx.commit()
     }).await
 }
@@ -70,9 +71,18 @@ fn transition(db: &Connection, id: i64, next: &str) -> rusqlite::Result<Result<(
     ) {
         return Ok(Err("Этот переход недоступен. Обновите список.".to_owned()));
     }
+    if next == "cancelled"
+        && tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM supplier_batch_payments WHERE batch_id=?1)",
+            [id],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Ok(Err("У закупки уже есть платежи. Отмена недоступна.".into()));
+    }
     if next == "ordered" {
         let stale:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM supplier_batch_items b LEFT JOIN order_items i ON i.id=b.source_id AND i.order_id=b.source_order_id
-              LEFT JOIN orders o ON o.id=i.order_id WHERE b.batch_id=?1 AND (i.purchase_status IS NOT 'needed' OR i.quantity IS NOT b.quantity OR i.special_order_product_id IS NOT b.supplier_product_id OR o.status='archived'))",[id],|r|r.get(0))?;
+              LEFT JOIN orders o ON o.id=i.order_id WHERE b.batch_id=?1 AND b.source_order_id!=0 AND (i.purchase_status IS NOT 'needed' OR i.quantity IS NOT b.quantity OR i.special_order_product_id IS NOT b.supplier_product_id OR o.status='archived'))",[id],|r|r.get(0))?;
         if stale {
             return Ok(Err(
                 "Заказы изменились. Соберите черновик заново.".to_owned()
@@ -165,4 +175,38 @@ mod tests {
         ).unwrap();
         assert_eq!((status.as_str(), revision), ("received", 1));
     }
+}
+
+#[derive(serde::Deserialize)]
+pub struct CartLine {
+    id: i64,
+    quantity: i64,
+}
+
+#[tauri::command]
+pub async fn save_supplier_cart(app: AppHandle, lines: Vec<CartLine>) -> Result<i64, String> {
+    if lines.is_empty()
+        || lines.len() > 1000
+        || lines
+            .iter()
+            .any(|i| i.id < 1 || !(1..=10000).contains(&i.quantity))
+    {
+        return Err("Проверьте состав и количество товаров в корзине.".into());
+    }
+    run(app, move |db| {
+        let tx=Transaction::new_unchecked(db,TransactionBehavior::Immediate)?;
+        tx.execute("INSERT OR IGNORE INTO supplier_batches(status) VALUES('draft')",[])?;
+        let id:i64=tx.query_row("SELECT id FROM supplier_batches WHERE status='draft'",[],|r|r.get(0))?;
+        let mut seen=std::collections::HashSet::new();
+        for line in lines {
+            if !seen.insert(line.id) {return Ok(Err("Одна позиция указана дважды.".to_owned()));}
+            let changed=tx.execute("INSERT INTO supplier_batch_items(batch_id,source_id,source_order_id,supplier_product_id,name,quantity,cost)
+                SELECT ?1,-id,0,id,name,?3,cost FROM special_order_products WHERE id=?2
+                ON CONFLICT(batch_id,source_id) DO UPDATE SET quantity=excluded.quantity,cost=excluded.cost",
+                params![id,line.id,line.quantity])?;
+            if changed==0 {return Ok(Err("Товар больше не доступен. Обновите корзину.".to_owned()));}
+        }
+        tx.commit()?;
+        Ok(Ok(id))
+    }).await?
 }

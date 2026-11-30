@@ -1,3 +1,4 @@
+import { Payments } from '../payments/Payments'
 import { useEffect, useState } from 'react'
 import { Button } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
@@ -67,8 +68,14 @@ export function SupplierBatches({ onChanged }: { onChanged: () => void }) {
       return <section className="inventory-form" key={batch.id}>
         <strong>№{batch.id} · {copy.status[batch.status]} · {new Date(batch.createdAt).toLocaleDateString('ru-RU')}</strong>
         {batch.items.map((item,i)=><div key={i}>{item.name} × {item.quantity} · {item.cost===null?copy.unknown:formatMoney(item.cost)}</div>)}
-        <p>{copy.total} {incomplete?copy.unknown:formatMoney(total)}</p>
-        <div className="inventory-controls">{steps[batch.status].map(next=><Button ghost key={next} disabled={pending}
+        <p>{copy.total} {incomplete||!Number.isSafeInteger(total)?copy.unknown:formatMoney(total)}</p>
+        {(batch.status==='ordered'||batch.status==='received')&&
+          <Payments kind="supplier" id={batch.id} total={incomplete||!Number.isSafeInteger(total)?null:total}/>}
+        <div className="inventory-controls">
+          <Button ghost onClick={()=>void navigator.clipboard.writeText(
+            ['Закупка №'+batch.id,...batch.items.map(item=>item.name+' × '+item.quantity)].join('\n')
+          ).catch(()=>setError(copy.error))}>Копировать список для поставщика</Button>
+          {steps[batch.status].map(next=><Button ghost key={next} disabled={pending}
           onClick={()=>void action('transition_batch',{id:batch.id,next})}>{copy.action[next]}</Button>)}</div>
       </section>
     })}

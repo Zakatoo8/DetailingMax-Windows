@@ -25,7 +25,7 @@ export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
   const [directory,setDirectory]=useState<{clients:Client[];vehicles:Vehicle[];orders:OrderSummary[]}>()
   const [error,setError]=useState('')
   const [revision,refresh]=useState(0)
-  const [editor,setEditor]=useState<{day:Date;entry?:Appointment}>()
+  const [editor,setEditor]=useState<{day:Date;entry?:Appointment;hour?:number}>()
   const reduced=useReducedMotion()
   const [start,end]=dateBounds(date,period)
   const monthDays=period==='month'?monthGrid(date):[]
@@ -71,12 +71,12 @@ export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
         list={list} orders={directory?.orders??[]} ready={!!directory} onSelect={setMonthSelection}
         onOpenDay={day=>{setDirection(0);setDate(day);setPeriod('day')}}
         onEntry={entry=>setEditor({day:new Date(entry.startsAt),entry})} onNew={day=>setEditor({day})}/>
-      :<div className="calendar-hours">{Array.from({length:14},(_,i)=>i+8).map(hour=><div key={hour}>
-        <button onClick={()=>setEditor({day:start})}>{String(hour).padStart(2,'0')}:00</button>
-        <div>{list(start).filter(item=>Math.max(8,Math.min(21,new Date(item.startsAt).getHours()))===hour).map(entry)}</div>
-      </div>)}</div>}
+      :<div className="calendar-hours">{Array.from({length:24},(_,hour)=>hour).map(hour=><div key={hour}>
+        <button onClick={()=>setEditor({day:start,hour})}>{String(hour).padStart(2,'0')}:00</button>
+        <div>{list(start).filter(item=>(new Date(item.startsAt)<start?0:new Date(item.startsAt).getHours())===hour).map(entry)}</div>
+      </div>)}<p className="calendar-end">24:00</p></div>}
     </motion.div>
-    {editor&&directory&&<AppointmentEditor day={editor.day} entry={editor.entry} entries={events} {...directory}
+    {editor&&directory&&<AppointmentEditor day={editor.day} hour={editor.hour} entry={editor.entry} entries={events} {...directory}
       onClose={()=>setEditor(undefined)} onSaved={()=>{refresh(n=>n+1);setEditor(undefined)}} onOrder={id=>{
         const order=directory.orders.find(item=>item.id===id);if(order){setEditor(undefined);onOrder(order)}
       }}/>}

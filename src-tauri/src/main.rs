@@ -15,6 +15,7 @@ mod legacy_import;
 mod migrations;
 mod new_order;
 mod order_workspace;
+mod payments;
 mod preferences;
 mod price_import;
 mod repositories;
@@ -125,6 +126,9 @@ fn main() {
             order_workspace::list_order_summaries,
             order_workspace::read_order_details,
             order_workspace::update_order,
+            payments::list_payments,
+            payments::record_payment,
+            payments::payment_statistics,
             order_workspace::change_order_status,
             order_workspace::delete_order,
             repositories::list_services,
@@ -137,11 +141,13 @@ fn main() {
             inventory::archive_service,
             supplier_batches::list_batches,
             supplier_batches::collect_batch,
+            supplier_batches::save_supplier_cart,
             supplier_batches::transition_batch,
             inventory::list_purchases,
             inventory::set_purchase_status,
             price_import::preview_price_list,
             supplier_price::preview_supplier_price,
+            supplier_price::open_supplier_link,
             supplier_store::supplier_price_status,
             supplier_store::replace_supplier_price,
             supplier_store::restore_supplier_price,

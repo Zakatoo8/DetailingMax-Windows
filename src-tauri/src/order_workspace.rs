@@ -402,6 +402,16 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
         tx.execute("UPDATE orders SET status=?1,status_changed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?2",
             params![edit.status,edit.id])?;
     }
+    let paid: i64 = tx.query_row(
+        "SELECT coalesce(sum(amount),0) FROM customer_payments WHERE order_id=?1",
+        [edit.id],
+        |r| r.get(0),
+    )?;
+    if total.is_some_and(|total| total < paid) {
+        return Err(SaveError::Invalid(
+            "Итог заказа не может быть меньше уже оплаченной суммы.",
+        ));
+    }
     tx.execute(
         "UPDATE orders SET note=?1,revision=revision+1 WHERE id=?2",
         params![edit.note, edit.id],
@@ -630,6 +640,17 @@ fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<bool> {
 
 #[tauri::command]
 pub async fn delete_order(app: AppHandle, id: i64) -> Result<(), String> {
+    let paid = crate::inventory::run(app.clone(), move |db| {
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM customer_payments WHERE order_id=?1)",
+            [id],
+            |r| r.get::<_, bool>(0),
+        )
+    })
+    .await?;
+    if paid {
+        return Err("У заказа уже есть оплаты. Удаление недоступно.".into());
+    }
     if crate::inventory::run(app, move |db| remove_order(db, id)).await? {
         Ok(())
     } else {

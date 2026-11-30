@@ -1,3 +1,4 @@
+import { Payments } from '../payments/Payments'
 import { clients } from '../../db/clients'
 import { Dropdown } from '../../components/ui/Dropdown'
 import { vehicles } from '../../db/vehicles'
@@ -96,6 +97,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
             : <Button ghost onClick={()=>void loadDirectory()}>{ru.orderDeletion.changeVehicle}</Button>}
           <p>{copy.received(stamp.format(new Date(order.receivedAt)))}</p>
           <p><Badge index={badge[order.status]} /> · {stamp.format(new Date(order.statusChangedAt))}</p>
+          <Payments kind="customer" id={order.id} total={order.total}/>
           <label className="field"><span>{copy.note}</span><textarea value={note} onChange={event => setNote(event.target.value)} /></label>
         </div>
         <div className="order-checklist">

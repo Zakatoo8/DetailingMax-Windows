@@ -51,7 +51,7 @@
 .supplier-toolbar .inventory-drop {font-size:12px;padding:7px 10px}
 .supplier-search {margin:0}
 .supplier-search input {width:min(340px,100%)}
-.supplier-chips {display:flex;gap:7px;overflow:auto;padding:2px 1px 6px}
+.supplier-chips {display:flex;flex-wrap:wrap;gap:7px;padding:2px 1px 6px}
 .supplier-chips button {display:inline-flex;align-items:center;gap:7px;flex:none;white-space:nowrap;padding:6px 10px;border:1px solid var(--b);border-radius:20px;background:var(--s);font-size:12px;font-weight:650}
 .supplier-chips button[aria-pressed=true] {background:var(--t);color:var(--bg)}
 .supplier-chips small {opacity:.65;font-variant-numeric:tabular-nums}
@@ -62,7 +62,7 @@
 .supplier-catalog-heading[data-level="0"] {font-size:16px;color:var(--t);padding-top:12px}
 .supplier-catalog-heading[data-level="2"] {font-size:11px;padding-top:5px}
 .supplier-catalog-heading small {display:block;margin-top:3px;color:var(--m);font-size:11px}
-.supplier-item {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(92px,auto);align-items:center;gap:12px;width:100%;min-height:44px;text-align:left;padding:9px 14px;border:1px solid var(--b);border-radius:12px;background:var(--s);font-size:14px;font-weight:600}
+.supplier-item {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:44px;text-align:left;padding:9px 14px;border:1px solid var(--b);border-radius:12px;background:var(--s);font-size:14px;font-weight:600}
 .supplier-item:hover {border-color:var(--a)}
 .supplier-item strong {overflow-wrap:anywhere;font-weight:600}
 .supplier-item[data-animate=true] {animation:supplier-item-in .5s var(--ease) both}
@@ -77,7 +77,7 @@
 @media(max-width:650px) {
   .supplier-structure {grid-template-columns:1fr}
   .supplier-headings,.supplier-tree {max-height:24vh}
-  .supplier-item {gap:6px;grid-template-columns:minmax(0,1fr) auto auto;padding:8px 9px;font-size:12px}
+  .supplier-item {gap:6px;grid-template-columns:minmax(0,1fr) auto;padding:8px 9px;font-size:12px}
   .supplier-stock {padding-inline:5px}
 }
 @media(prefers-reduced-motion:reduce) {
@@ -88,3 +88,6 @@
 .inventory-preview {overflow:auto;font-size:12px;max-height:250px}
 .inventory-preview th,.inventory-preview td {padding:6px;border:1px solid var(--b);text-align:left}
 .inventory-purchases {max-height:150px;overflow:auto;font-size:13px;border-top:1px solid var(--b);padding-top:10px}
+
+.supplier-item-name { min-width:0;text-align:left;overflow-wrap:anywhere; }
+.supplier-item-name[data-link=true]:hover { color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px; }

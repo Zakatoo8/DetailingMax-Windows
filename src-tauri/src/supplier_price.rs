@@ -32,6 +32,7 @@ pub struct Heading {
 pub struct Item {
     pub name: String,
     pub short_name: String,
+    pub source_url: Option<String>,
     pub cost: Option<i64>,
     pub price: Option<i64>,
     pub stock: Option<i64>,
@@ -58,6 +59,7 @@ struct Sheet {
     formulas: HashMap<(u32, u32), String>,
     merges: Vec<Dimensions>,
     styles: HashMap<u32, Style>,
+    links: HashMap<u32, String>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -100,6 +102,7 @@ struct Format {
 struct SheetXml {
     #[serde(rename = "sheetData")]
     data: SheetData,
+    hyperlinks: Option<Hyperlinks>,
 }
 #[derive(Deserialize)]
 struct SheetData {
@@ -117,6 +120,88 @@ struct SheetCell {
     address: String,
     #[serde(default, rename = "@s")]
     style: usize,
+}
+
+#[derive(Deserialize)]
+struct Hyperlinks {
+    #[serde(default)]
+    hyperlink: Vec<Hyperlink>,
+}
+#[derive(Deserialize)]
+struct Hyperlink {
+    #[serde(rename = "@ref")]
+    cell: String,
+    #[serde(rename = "@id")]
+    id: Option<String>,
+}
+#[derive(Deserialize)]
+struct Relationships {
+    #[serde(default, rename = "Relationship")]
+    rows: Vec<Relationship>,
+}
+#[derive(Deserialize)]
+struct Relationship {
+    #[serde(rename = "@Id")]
+    id: String,
+    #[serde(rename = "@Target")]
+    target: String,
+    #[serde(rename = "@TargetMode")]
+    mode: Option<String>,
+}
+
+fn web_url(value: &str) -> Option<String> {
+    let url = tauri::Url::parse(value.trim()).ok()?;
+    (matches!(url.scheme(), "https" | "http")
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then(|| url.to_string())
+}
+
+fn xlsx_links(bytes: &[u8]) -> Option<HashMap<u32, String>> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
+    let mut read = |path| {
+        let mut xml = String::new();
+        zip.by_name(path)
+            .ok()?
+            .take(16 * 1024 * 1024)
+            .read_to_string(&mut xml)
+            .ok()?;
+        Some(xml)
+    };
+    let refs: SheetXml = quick_xml::de::from_str(&read("xl/worksheets/sheet1.xml")?).ok()?;
+    let rels: Relationships =
+        quick_xml::de::from_str(&read("xl/worksheets/_rels/sheet1.xml.rels")?).ok()?;
+    let targets: HashMap<_, _> = rels
+        .rows
+        .into_iter()
+        .filter_map(|row| {
+            if row.mode.as_deref() != Some("External") {
+                return None;
+            }
+            Some((row.id, web_url(&row.target)?))
+        })
+        .collect();
+    Some(
+        refs.hyperlinks?
+            .hyperlink
+            .into_iter()
+            .filter_map(|link| {
+                let row = link.cell.strip_prefix('A')?.parse::<u32>().ok()?;
+                Some((row, targets.get(&link.id?)?.clone()))
+            })
+            .collect(),
+    )
+}
+
+#[tauri::command]
+pub fn open_supplier_link(value: String) -> Result<(), String> {
+    let url = web_url(&value).ok_or("Недопустимая ссылка на товар.")?;
+    std::process::Command::new("explorer.exe")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "Не удалось открыть браузер.".into())
 }
 
 fn xlsx_styles(bytes: &[u8], sheet_index: usize) -> Option<HashMap<u32, Style>> {
@@ -195,6 +280,7 @@ fn sheet_from_ranges(
         formulas,
         merges,
         styles: HashMap::new(),
+        links: HashMap::new(),
     }
 }
 
@@ -337,6 +423,7 @@ pub fn parse(filename: &str, bytes: Vec<u8>) -> Result<Parsed, String> {
                 .merge_cells_by_sheet_name(&title)
                 .map_err(|_| "Не удалось прочитать объединения ячеек.")?;
             let mut sheet = sheet_from_ranges(range, formulas, merges);
+            sheet.links = xlsx_links(&bytes).unwrap_or_default();
             sheet.styles = xlsx_styles(&bytes, 0).unwrap_or_default();
             sheet
         }
@@ -454,6 +541,7 @@ pub fn parse(filename: &str, bytes: Vec<u8>) -> Result<Parsed, String> {
         }
         let short_name = short_name(&name, &parent);
         result.items.push(Item {
+            source_url: sheet.links.get(&source_row).cloned(),
             name,
             short_name,
             cost,
@@ -547,6 +635,8 @@ pub(crate) mod tests {
 
     #[test]
     fn reads_both_supplier_files() {
+        assert!(xlsx_links(AUGUST).is_some_and(|links| links.len() > 300));
+        assert!(xlsx_links(SEPTEMBER).is_some_and(|links| links.len() > 300));
         let styles = xlsx_styles(SEPTEMBER, 0).unwrap();
         assert_eq!(styles[&84].fill, 3);
         assert_eq!(styles[&84].size, 26.0);

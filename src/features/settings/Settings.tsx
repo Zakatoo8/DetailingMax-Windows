@@ -1,3 +1,4 @@
+import { Statistics } from '../payments/Statistics'
 import { LegacyImport } from './LegacyImport'
 import { useEffect,useState,type FormEvent } from 'react'
 import { Button,Field,Segmented,Toast,Toggle, type Tab } from '../../components/ui'
@@ -11,9 +12,9 @@ import { BackupSettings } from './BackupSettings'
 import './settings.css'
 
 export type ThemePreference='system'|'light'|'dark'
-export type Section='appearance'|'services'|'backup'|'about'
+export type Section='appearance'|'services'|'statistics'|'backup'|'about'
 export type SettingsProps={theme:ThemePreference;onTheme:(theme:ThemePreference)=>void;reduced:boolean;onReduced:(value:boolean)=>void}
-const sections:Record<Section,string>={appearance:'Внешний вид',services:'Услуги и цены',backup:'Резервная копия',about:'О приложении'}
+const sections:Record<Section,string>={appearance:'Внешний вид',services:'Услуги и цены',statistics:'Статистика',backup:'Резервная копия',about:'О приложении'}
 const themes=['Системная','Светлая','Тёмная'] as const
 const themeValues:ThemePreference[]=['system','light','dark']
 const tabs:Record<Tab,string>={cars:'Автомобили',calendar:'Календарь',goods:'Товары',clients:'Клиенты',settings:'Настройки'}
@@ -65,6 +66,7 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
             <Button ghost type="submit">Сохранить порог</Button></form>
         </>}
         {section==='services'&&<ServiceSettings/>}
+        {section==='statistics'&&<Statistics/>}
         {section==='backup'&&<><BackupSettings/><LegacyImport/></>}
         {section==='about'&&<About onDiagnostics={onDiagnostics}/>}
       </div>

@@ -62,6 +62,7 @@ export interface SpecialOrderProduct {
   subsection: string
   detailSection: string
   shortName: string
+  sourceUrl?: string | null
   supplierStock: number | null
   cost: number | null
   price: number | null

@@ -11,14 +11,14 @@ import { CatalogPicker } from '../orders/CatalogPicker'
 import { useCatalogOptions } from '../orders/use-order-catalog'
 import { localDate,localTime,overlaps } from './date'
 
-export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,orders,onClose,onSaved,onOrder}:{
-  entry?:Appointment;seed?:Appointment;day:Date;entries:Appointment[];clients:Client[];vehicles:Vehicle[];orders:OrderSummary[]
+export function AppointmentEditor({entry,seed,day,hour,entries,clients,vehicles,orders,onClose,onSaved,onOrder}:{
+  entry?:Appointment;seed?:Appointment;day:Date;hour?:number;entries:Appointment[];clients:Client[];vehicles:Vehicle[];orders:OrderSummary[]
   onClose:()=>void;onSaved:()=>void;onOrder:(id:number)=>void
 }){
   const initial=entry??seed
   const start=entry?new Date(entry.startsAt):day
   const [date,setDate]=useState(localDate(start))
-  const [time,setTime]=useState(entry?localTime(start):'09:00')
+  const [time,setTime]=useState(entry?localTime(start):String(hour??9).padStart(2,'0')+':00')
   const duration=entry?.durationMinutes??60
   const bayId=entry?.bayId??null
   const workerId=entry?.workerId??null

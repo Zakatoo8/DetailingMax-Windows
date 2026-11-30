@@ -232,8 +232,8 @@ fn replacement(
     {
         let mut insert = tx.prepare(
             "INSERT INTO special_order_products(price_list_id,name,name_key,cost,price,stock,
-              section,subsection,detail_section,sort_order,short_name,source_row)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?10)",
+              section,subsection,detail_section,sort_order,short_name,source_row,source_url)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?10,?12)",
         )?;
         let mut save_heading = tx.prepare(
             "INSERT INTO price_headings(heading_key,level,title) VALUES(?1,?2,?3)
@@ -283,7 +283,8 @@ fn replacement(
                 subsection,
                 detail,
                 item.source_row,
-                short
+                short,
+                item.source_url
             ])?;
         }
         for heading in headings {

@@ -108,6 +108,7 @@ record!(SpecialOrderProduct,
     cost: Option<i64>,
     price: Option<i64>,
     availability: String,
+    source_url: Option<String>,
 );
 
 #[derive(Serialize)]
@@ -210,7 +211,7 @@ pub async fn list_special_order_products(
 ) -> Result<Vec<SpecialOrderProduct>, String> {
     read_db(app, |db| query(db, &format!(
         "SELECT id, sku, name, coalesce(nullif(section,''),category) AS section, subsection, detail_section,
-                coalesce(nullif(short_name,''),name) AS short_name, stock AS supplier_stock, cost, price, availability
+                coalesce(nullif(short_name,''),name) AS short_name, stock AS supplier_stock, cost, price, availability, source_url
          FROM special_order_products WHERE {} ORDER BY sort_order,id", crate::supplier_store::CURRENT_PRODUCTS
     ), [], SpecialOrderProduct::read)).await
 }
