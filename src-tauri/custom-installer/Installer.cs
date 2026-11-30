@@ -30,7 +30,13 @@ internal static class Program
                 using (var canvas = new Bitmap(window.ClientSize.Width, window.ClientSize.Height))
                 {
                     window.DrawToBitmap(canvas, window.ClientRectangle);
-                    canvas.Save(args[0], System.Drawing.Imaging.ImageFormat.Png);
+                    using (var clipped = new Bitmap(canvas.Width, canvas.Height))
+                    using (var graphics = Graphics.FromImage(clipped))
+                    {
+                        graphics.SetClip(window.Region, CombineMode.Replace);
+                        graphics.DrawImageUnscaled(canvas, 0, 0);
+                        clipped.Save(args[0], System.Drawing.Imaging.ImageFormat.Png);
+                    }
                 }
             }
             return;
@@ -69,7 +75,6 @@ internal sealed class InstallerWindow : Form
         sidebar.Controls.Add(LabelAt("D", 27, 64, 165, 82, 48, Color.FromArgb(205, 172, 122), true));
         sidebar.Controls.Add(LabelAt("DetailingMax", 29, 153, 185, 34, 18, Paper, true));
         sidebar.Controls.Add(LabelAt("ДЕТЕЙЛИНГ-СТУДИЯ", 30, 196, 180, 28, 9, Color.FromArgb(205, 172, 122), true));
-        sidebar.Controls.Add(LabelAt("WINDOWS / X64", 30, 349, 175, 24, 9, Color.FromArgb(190, 190, 184), false));
 
         close = ButtonAt("×", 710, 13, 34, 30, Paper, Ink);
         close.AccessibleName = "Закрыть";
@@ -118,6 +123,27 @@ internal sealed class InstallerWindow : Form
         KeyDown += delegate(object sender, KeyEventArgs args) { if (args.KeyCode == Keys.Escape && !busy) Close(); };
         MouseDown += DragWindow;
         sidebar.MouseDown += DragWindow;
+        Resize += delegate { ApplyCorners(); };
+        ApplyCorners();
+    }
+
+    private void ApplyCorners()
+    {
+        if (ClientSize.Width < 2 || ClientSize.Height < 2) return;
+        var diameter = Math.Min(Math.Min(ClientSize.Width, ClientSize.Height), ClientSize.Width * 36f / 760f);
+        var right = ClientSize.Width - diameter;
+        var bottom = ClientSize.Height - diameter;
+        using (var path = new GraphicsPath())
+        {
+            path.AddArc(0, 0, diameter, diameter, 180, 90);
+            path.AddArc(right, 0, diameter, diameter, 270, 90);
+            path.AddArc(right, bottom, diameter, diameter, 0, 90);
+            path.AddArc(0, bottom, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            var previous = Region;
+            Region = new Region(path);
+            if (previous != null) previous.Dispose();
+        }
     }
 
     private void DragWindow(object sender, MouseEventArgs args)
