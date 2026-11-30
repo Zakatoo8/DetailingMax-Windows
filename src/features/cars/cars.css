@@ -9,7 +9,7 @@
 .car-card,.car-skeleton { min-width:0;border:1px solid var(--b);border-radius:20px;background:var(--s);min-height:130px; }
 .car-card { position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;padding:16px 18px;text-align:left;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--t) 6%,transparent);transition:border-color .65s; }
 .car-card[data-new="true"] { border-color:var(--a); }
-.car-card:hover { translate:0 -2px; }
+@media (hover:hover) { .car-card:hover { border-color:color-mix(in srgb,var(--a) 60%,var(--b)); } }
 .car-card-top,.car-card-bottom { display:flex;justify-content:space-between;align-items:center;gap:8px; }
 .car-identity strong { display:block;font-size:16px; }
 .car-identity small,.car-card-bottom { color:var(--muted-ink);font-size:12px; }
@@ -29,3 +29,13 @@
   .cars-grid.list .car-card {grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-inline:12px}
   .cars-grid.list .car-card-bottom {grid-column:1/-1}
 }
+
+.cars-grid[data-view-switch="true"] { animation:cars-view-switch .26s var(--ease) both; }
+@keyframes cars-view-switch {
+  from { opacity:.65;transform:translateY(4px); }
+  to { opacity:1;transform:none; }
+}
+@media (prefers-reduced-motion:reduce) { .cars-grid[data-view-switch="true"] { animation:none; } }
+.car-number { font-weight:700;white-space:nowrap; }
+.order-customer-summary { padding:12px 14px;border:1px solid var(--b);border-radius:12px;background:var(--s);margin-bottom:14px; }
+.order-customer-summary small { color:var(--muted-ink);display:block; }

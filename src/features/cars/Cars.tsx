@@ -66,9 +66,12 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
     scrollPositions.current = { cards: 0, list: 0 }
     scroller.current?.scrollTo(0, 0)
   }
+  const [viewChanged, setViewChanged] = useState(false)
   function changeView(value: string) {
     if (!preferencesReady) return
     const next = value === ru.list ? 'list' : 'cards'
+    if (next === view) return
+    setViewChanged(true)
     scrollPositions.current[view] = scroller.current?.scrollTop ?? 0
     setView(next)
     viewWrites.current = viewWrites.current.then(() => setSetting('cars_view', next))
@@ -79,7 +82,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
     return <>
       <div className="car-card-top"><OrderPlate value={order.plate} /><Badge index={badge[order.status]} /></div>
       <div className="car-identity"><strong>{order.brand} {order.model}</strong><small>{generationText(order)}</small></div>
-      <div className="car-card-bottom"><span>{order.name}</span><b>{formatMoney(order.total)}</b></div>
+      <div className="car-card-bottom"><span><span className="car-number">№{order.id}</span> · {order.name}</span><b>{formatMoney(order.total)}</b></div>
     </>
   }
   return <div className="cars-page">
@@ -94,14 +97,14 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
       {error ? <div className="empty-state" role="alert">{error} <Button ghost onClick={() => refresh(n => n + 1)}>{ru.retry}</Button></div>
         : !entries || !preferencesReady ? <div className="cars-grid" aria-busy="true">{Array.from({length:4}, (_,i) => <div key={i} className="car-skeleton" />)}</div>
         : !visible.length ? <div className="empty-state">{query.trim() ? ru.newOrder.noResults : entries.length ? copy.noStatus : ru.carsScreen.firstOrder}</div>
-        : virtual ? <div className="cars-grid list virtual" style={{ height: rows.getTotalSize() }}>
+        : virtual ? <div key={view} data-view-switch={viewChanged} className="cars-grid list virtual" style={{ height: rows.getTotalSize() }}>
           {rows.getVirtualItems().map(row => {
             const order = visible[row.index]
             return <button key={order.id} type="button" className="car-card" data-new={highlight && newId === order.id}
               style={{ position:'absolute', top: row.start, height:64, width:'100%' }}
               onClick={() => setSelected(order)}>{content(order)}</button>
           })}
-        </div> : <div className={'cars-grid ' + view}>
+        </div> : <div key={view} data-view-switch={viewChanged} className={'cars-grid ' + view}>
           {visible.map(order => <button key={order.id} type="button" className="car-card"
             data-new={highlight && newId === order.id}
             onClick={() => setSelected(order)}>{content(order)}</button>)}

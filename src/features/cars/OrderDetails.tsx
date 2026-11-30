@@ -124,7 +124,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
       className="new-order-modal">
       <fieldset className="order-columns" disabled={saving}>
         <div className="order-meta">
-          <h3>{ru.newOrder.customer}</h3><p>{order.name}</p><p>{formatPhone(order.phone)}</p>
+          <div className="order-customer-summary"><small>{ru.newOrder.customer}</small><strong>{order.name}</strong><p>{formatPhone(order.phone)}</p></div>
           <h3>{ru.newOrder.vehicle}</h3><p><strong>{order.brand} {order.model}</strong> · {generation}</p>
           <p><OrderPlate value={order.plate} /></p>
           {directory ? <Dropdown label={ru.orderDeletion.changeVehicle} value={replacement??''}
