@@ -1,20 +1,32 @@
 param(
     [string]$Payload = 'src-tauri\target\release\bundle\nsis\DetailingMax_0.2.0_x64-setup.exe',
-    [string]$Destination = 'src-tauri\target\customer\Offline\DetailingMax.exe'
+    [string]$Destination = '',
+    [switch]$Compact
 )
 $ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $source = (Resolve-Path 'src-tauri\custom-installer\Installer.cs').Path
 $icon = (Resolve-Path 'src-tauri\icons\icon.ico').Path
 $payloadPath = (Resolve-Path -LiteralPath $Payload).Path
+if ([string]::IsNullOrWhiteSpace($Destination)) {
+    $variant = if ($Compact) { 'Online' } else { 'Offline' }
+    $Destination = "src-tauri\target\customer\$variant\DetailingMax.exe"
+}
 $destinationPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
-if ((Get-Item -LiteralPath $payloadPath).Length -lt 290000000) { throw 'Use the offline NSIS payload.' }
+$payloadSize = (Get-Item -LiteralPath $payloadPath).Length
+if ($Compact) {
+    if ($payloadSize -lt 1000000 -or $payloadSize -gt 20000000) { throw 'Use the compact NSIS payload.' }
+} elseif ($payloadSize -lt 290000000) {
+    throw 'Use the offline NSIS payload.'
+}
 $working = Join-Path $env:TEMP ('DetailingMax-pack-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $working | Out-Null
 $launcher = Join-Path $working 'launcher.exe'
 $packed = Join-Path $working 'DetailingMax.exe'
 try {
-    & $compiler /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$icon" "/out:$launcher" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $source
+    $defines = @()
+    if ($Compact) { $defines += "/define:COMPACT_INSTALLER" }
+    & $compiler @defines /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$icon" "/out:$launcher" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $source
     if ($LASTEXITCODE -ne 0) { throw "Launcher compilation failed: $LASTEXITCODE" }
     $digest = (Get-FileHash -LiteralPath $payloadPath).Hash
     $output = [IO.File]::Create($packed)

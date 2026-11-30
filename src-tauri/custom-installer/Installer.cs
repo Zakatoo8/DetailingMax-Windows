@@ -90,6 +90,9 @@ internal sealed class InstallerWindow : Form
         description = LabelAt("Заказы, клиенты, календарь и склад.\nВсё хранится на этом компьютере.", 254, 146, 457, 65, 12, Muted, false);
         pathLabel = LabelAt("Папка установки"+Environment.NewLine+destination, 254, 215, 455, 62, 10, Muted, false);
         pathLabel.AutoEllipsis = true;
+#if COMPACT_INSTALLER
+        description.Text = "Если WebView2 ещё не установлен, мастер скачает его.\nДля этого понадобится интернет.";
+#endif
         progress = new ProgressStrip { Bounds = new Rectangle(254, 231, 454, 8), Visible = false };
         secondary = ButtonAt("Выбрать папку", 254, 312, 144, 45, Color.FromArgb(236, 236, 232), Ink);
         primary = ButtonAt("Установить", 542, 312, 166, 45, Ink, Paper);
@@ -204,7 +207,11 @@ internal sealed class InstallerWindow : Form
         progress.Visible = true;
         step.Text = "УСТАНОВКА  /  02";
         heading.Text = "Устанавливаем";
-        description.Text = "Готовим приложение и проверяем WebView2.\nЭто может занять несколько минут.";
+#if COMPACT_INSTALLER
+        description.Text = "Устанавливаем приложение. При необходимости скачиваем WebView2 с сайта Microsoft.";
+#else
+        description.Text = "Устанавливаем приложение и проверяем встроенный WebView2. Интернет не нужен.";
+#endif
         try
         {
             var folder = destination;
