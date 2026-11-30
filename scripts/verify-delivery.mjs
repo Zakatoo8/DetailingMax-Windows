@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict'
+import { readFile, mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { resolve, join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
+import { setTimeout as wait } from 'node:timers/promises'
+const root = await mkdtemp(join(tmpdir(), 'dm-e2e-'))
+const port = await new Promise((resolvePort, reject)=>{
+  const srv=createServer().once('error',reject).listen(0,'127.0.0.1',()=>{
+    const address=srv.address(); srv.close(()=>resolvePort(address.port))
+  })
+})
+const app=spawn(resolve('src-tauri/target/debug/detailingmax.exe'),[],{
+  env:{...process.env,DETAILINGMAX_TEST_DATA:join(root,'db'),WEBVIEW2_USER_DATA_FOLDER:join(root,'webview'),
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port},
+  stdio:'ignore', windowsHide:true,
+})
+let socket
+async function getPage(){
+  for(let i=0;i<60;i++){
+    try {
+      const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(700)})).json()
+      const page=targets.find(t=>t.type==='page'&&t.url.includes('tauri.localhost'))
+      if(page)return page
+    } catch {}
+    await wait(400)
+  }
+  throw Error('Test WebView did not expose a page')
+}
+try {
+  socket=new WebSocket((await getPage()).webSocketDebuggerUrl)
+  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})})
+  let serial=0
+  const pending=new Map()
+  socket.onmessage=({data})=>{
+    const message=JSON.parse(data)
+    const pair=pending.get(message.id)
+    if(pair){pending.delete(message.id);if(message.error)pair.reject(message.error);else pair.resolve(message.result)}
+  }
+  function cdp(method,params={}){
+    const id=++serial
+    const task=new Promise((resolve,reject)=>pending.set(id,{resolve,reject}))
+    socket.send(JSON.stringify({id,method,params}))
+    return task
+  }
+  async function evaluate(expression){
+    const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true})
+    if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text)
+    return r.result.value
+  }
+  async function invoke(command,args={}){
+    const r=await evaluate('(async()=>{try{return {ok:true,value:await window.__TAURI_INTERNALS__.invoke('+JSON.stringify(command)+','+JSON.stringify(args)+')}}catch(e){return {ok:false,error:String(e)}}})()')
+    if(!r.ok)throw Error(r.error)
+    return r.value
+  }
+  const bytes=[...await readFile('reference/excel-examples/prai_774_s_23_09_26.xlsx')]
+  await invoke('replace_supplier_price',{filename:'prai_774_s_23_09_26.xlsx',bytes,
+    draft:{date:'2026-09-23',expectedCurrent:null,allowOlder:false,levels:{}}})
+  const catalog=await invoke('list_special_order_products')
+  assert.ok(catalog.length>300)
+  const item=catalog.find(i=>i.cost>100&&i.sourceUrl)
+  assert.ok(item)
+  const id=await invoke('save_supplier_cart',{lines:[{id:item.id,quantity:2}]})
+  assert.equal((await invoke('list_batches')).find(b=>b.id===id).items[0].quantity,2)
+  await invoke('transition_batch',{id,next:'ordered'})
+  await invoke('record_payment',{kind:'supplier',id,amount:item.cost,method:'supplier'})
+  await assert.rejects(invoke('record_payment',{kind:'supplier',id,amount:item.cost+1,method:'supplier'}))
+  await invoke('transition_batch',{id,next:'received'})
+  await assert.rejects(invoke('transition_batch',{id,next:'received'}))
+  const stock=await invoke('list_products')
+  assert.equal(stock.find(p=>p.name===item.name).stock,2)
+  assert.equal((await invoke('list_batches')).find(b=>b.id===id).paid,item.cost)
+  const order=await invoke('create_order',{input:{name:'Тестовый клиент',phone:'+79000001010',generationId:'lada/2114/I-2001',plate:'А111АА77',
+    items:[{source:'custom',id:-1,name:'Тестовая работа',quantity:1,price:10000,completed:false}]}})
+  await invoke('record_payment',{kind:'customer',id:order,amount:3000,method:'card'})
+  await invoke('record_payment',{kind:'customer',id:order,amount:7000,method:'cash'})
+  const rows=await invoke('payment_statistics',{start:'2000-01-01',end:'2099-01-01'})
+  assert.equal(rows.filter(p=>p.method!=='supplier').reduce((a,p)=>a+p.amount,0),10000)
+  assert.equal(rows.filter(p=>p.method==='supplier').reduce((a,p)=>a+p.amount,0),item.cost)
+  await invoke('create_order',{input:{name:'Тестовый клиент',phone:'+79000001010',generationId:'lada/2114/I-2001',plate:'А111АА77',
+    items:Array.from({length:50},(_,i)=>({source:'custom',id:-i-1,name:'Работа '+(i+1),quantity:1,price:100,completed:false}))}})
+  async function until(js) {
+    for(let i=0;i<70;i++){
+      if(await evaluate(js))return
+      await wait(150)
+    }
+    throw Error('UI not ready: '+js+' / '+await evaluate('document.body.innerText.slice(0,350)'))
+  }
+  await until("!!document.querySelector('#user-name')")
+  await evaluate("document.querySelector('#user-name').focus()")
+  await cdp('Input.insertText',{text:'Тест'})
+  await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+  await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+  await evaluate("document.querySelector('#user-name')?.form?.requestSubmit()")
+  await until("document.querySelectorAll('.car-card').length === 2")
+  await evaluate("document.querySelector('.car-card').click()")
+  await evaluate("document.querySelector('#user-name')?.form?.requestSubmit()")
+  await until("document.querySelectorAll('.order-item').length === 50")
+  const layout=await evaluate(`(()=>{
+    const list=document.querySelector('.order-items'), totals=document.querySelector('.order-totals');
+    const before=totals.getBoundingClientRect().top
+    list.scrollTop=list.scrollHeight
+    const result={scroll:list.scrollTop,stable:before===totals.getBoundingClientRect().top}
+    list.scrollTop=0
+    return result
+  })()`)
+  assert.ok(layout.scroll>0)
+  assert.ok(layout.stable)
+  await evaluate("document.querySelector('.order-line-name').click()")
+  await until("!!document.querySelector('input.order-line-name')")
+  await evaluate("document.querySelector('input.order-line-name').select()")
+  await cdp('Input.insertText',{text:'Переименованная работа'})
+  await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+  await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+  await until("document.querySelector('.order-line-name').textContent === 'Переименованная работа'")
+  await evaluate("document.querySelector('.order-completion').click()")
+  await until("document.querySelector('.order-item').dataset.completed === 'true'")
+  await evaluate("document.querySelector('.order-items').scrollTop=0")
+  await wait(750)
+  const control=await evaluate(`(()=>{
+    const r=document.querySelector('.order-item .order-remove').getBoundingClientRect()
+    return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}
+  })()`)
+  await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...control})
+  await wait(350)
+  await until("getComputedStyle(document.querySelector('.order-item .order-remove')).opacity === '1'")
+  await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:50,y:42})
+  await until("getComputedStyle(document.querySelector('.order-item .order-remove')).opacity === '0'")
+  const evidence=resolve('src-tauri/target/delivery-qa')
+  await mkdir(evidence,{recursive:true})
+  for(const theme of ['light','dark']){
+    await evaluate("document.documentElement.dataset.theme='"+theme+"'")
+    await wait(850)
+    const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
+    await writeFile(join(evidence,'order-'+theme+'.png'),Buffer.from(shot.data,'base64'))
+  }
+  await evaluate("document.querySelector('.order-totals button').click()")
+  await until("!document.querySelector('.order-detail-modal')")
+  const saved=await invoke('read_order_details',{id:order+1})
+  assert.equal(saved.items[0].name,'Переименованная работа')
+  assert.equal(saved.items[0].completed,true)
+  await evaluate("document.querySelector('button[aria-label=Календарь]').click()")
+  await until("!!document.querySelector('.calendar-page')")
+  await evaluate("[...document.querySelectorAll('.calendar-page button')].find(b=>b.textContent==='День').click()")
+  await until("document.querySelectorAll('.calendar-hours > div').length === 24")
+  assert.equal(await evaluate("document.querySelector('.calendar-end').textContent"),'24:00')
+  await evaluate("[...document.querySelectorAll('.calendar-page button')].find(b=>b.textContent==='Месяц').click()")
+  await until("document.querySelectorAll('.month-day').length === 42")
+  assert.ok(await evaluate("document.querySelector('.month-grid').clientWidth > document.querySelector('.month-agenda').clientWidth"))
+  await evaluate("document.querySelector('button[aria-label=Настройки]').click()")
+  await until("[...document.querySelectorAll('button')].some(b=>b.textContent==='Статистика')")
+  await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Статистика').click()")
+  await until("document.querySelectorAll('.statistics-cards button').length === 7")
+  await evaluate("[...document.querySelectorAll('.statistics-cards button')].find(b=>b.textContent.includes('Поступило')).click()")
+  await until("document.querySelector('.statistics-panel')?.textContent.includes('Наличными')")
+  console.log('E2E passed: XLSX links, cart, supplier payment, duplicate receipt prevention, stock, customer card/cash, statistics, 50-line order, both themes, hover controls and calendar.')
+} finally {
+  socket?.close()
+  app.kill()
+}
