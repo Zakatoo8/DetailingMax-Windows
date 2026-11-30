@@ -54,26 +54,29 @@ export function SupplierCatalog({ items, query, onQuery, loading, onAdd, onCartS
   })
   const [cartOpen,setCartOpen] = useState(false)
   const [cartBusy,setCartBusy] = useState(false)
+  const savingCart = useRef(false)
   const [cartError,setCartError] = useState('')
   const [cartNotice,setCartNotice] = useState('')
   function updateCart(id: number, quantity: number) {
     const next = {...cart}
     if (quantity > 0) next[id] = Math.min(quantity,10000)
     else delete next[id]
-    localStorage.setItem('supplier-cart',JSON.stringify(next))
+    try { localStorage.setItem('supplier-cart',JSON.stringify(next)) } catch { setCartError('Корзина доступна до закрытия приложения.') }
     setCart(next)
   }
   const cartLines = Object.entries(cart).map(([id,quantity])=>({id:Number(id),quantity,item:items.find(item=>item.id===Number(id))}))
   const cartTotal = cartLines.reduce((sum,line)=>sum+(line.item?.cost??0)*line.quantity,0)
   async function saveCart() {
-    if(cartBusy || !cartLines.length) return
+    if(savingCart.current || !cartLines.length) return
+    savingCart.current = true
     setCartBusy(true);setCartError('')
     try {
       const id=await invoke<number>('save_supplier_cart',{lines:cartLines.map(({id,quantity})=>({id,quantity}))})
-      localStorage.removeItem('supplier-cart');setCart({});setCartOpen(false);onCartSaved?.()
+      try { localStorage.removeItem('supplier-cart') } catch { /* Закупка уже сохранена в базе. */ }
+      setCart({});setCartOpen(false);onCartSaved?.()
       setCartNotice('Сохранён черновик закупки №'+id)
     } catch(cause) {setCartError(typeof cause==='string'?cause:'Не удалось сохранить закупку.')}
-    finally{setCartBusy(false)}
+    finally{savingCart.current=false;setCartBusy(false)}
   }
   const [section, setSection] = useState<string | null>(null)
   const [linkError, setLinkError] = useState(false)

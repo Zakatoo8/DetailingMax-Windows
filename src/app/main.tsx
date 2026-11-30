@@ -1,4 +1,5 @@
 import { MotionConfig } from 'motion/react'
+import { AppMotionPreference } from './motion-preference'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -57,7 +58,7 @@ function App() {
     if (isTauri()) void setSetting('reduced_motion', next ? '1' : '0').catch(console.error)
   }
   function toggle() { changeTheme(theme === 'dark' ? 'light' : 'dark') }
-  return <MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
+  return <AppMotionPreference.Provider value={reduced}><MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
     <header className="titlebar">
       <span data-tauri-drag-region>DetailingMax</span>
       {windowApi && <>
@@ -68,7 +69,7 @@ function App() {
     </header>
     {import.meta.env.DEV && location.pathname === '/dev' ? <Gallery /> : <Workspace theme={preference} onTheme={changeTheme} reduced={reduced}
       onReduced={changeReduced} onToggleTheme={toggle} />}
-  </MotionConfig>
+  </MotionConfig></AppMotionPreference.Provider>
 }
 
 function Gallery() {

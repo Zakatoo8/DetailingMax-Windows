@@ -1,12 +1,13 @@
+import { useAppReducedMotion } from '../../app/motion-preference'
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { motion } from 'motion/react'
 import { getWelcomeName, setSetting } from '../../db/settings'
 import { ru } from '../../i18n/ru'
 import { Button } from '../../components/ui'
 import { cleanUserName, userNameLimit, validUserName } from '../../lib/user-name'
 
 export function Welcome({ onFinish }: { onFinish: () => void }) {
-  const reduced = useReducedMotion()
+  const reduced = useAppReducedMotion()
   const [name, setName] = useState<string | null | undefined>()
   const [input, setInput] = useState('')
   const [readyForPrompt, setReadyForPrompt] = useState(false)

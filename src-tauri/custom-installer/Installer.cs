@@ -42,7 +42,13 @@ internal static class Program
             return;
         }
 #endif
-        Application.Run(new InstallerWindow());
+        bool first;
+        using (var instance = new System.Threading.Mutex(true, @"Local\DetailingMaxInstaller", out first))
+        {
+            if (!first) return;
+            try { Application.Run(new InstallerWindow()); }
+            finally { instance.ReleaseMutex(); }
+        }
     }
 }
 
@@ -180,6 +186,18 @@ internal sealed class InstallerWindow : Form
     private async Task Install()
     {
         if (busy) return;
+        var ownId = Process.GetCurrentProcess().Id;
+        bool applicationOpen = false;
+        foreach (var process in Process.GetProcessesByName("detailingmax"))
+        {
+            using (process)
+                if (process.Id != ownId) applicationOpen = true;
+        }
+        if (applicationOpen)
+        {
+            ShowError("Закройте DetailingMax и нажмите «Повторить».");
+            return;
+        }
         busy = true;
         primary.Enabled = secondary.Enabled = close.Enabled = false;
         pathLabel.Visible = false;
@@ -266,8 +284,13 @@ internal sealed class InstallerWindow : Form
         }
         finally
         {
-            if (File.Exists(payload)) File.Delete(payload);
-            if (Directory.Exists(temporary)) Directory.Delete(temporary);
+            try
+            {
+                if (File.Exists(payload)) File.Delete(payload);
+                if (Directory.Exists(temporary)) Directory.Delete(temporary);
+            }
+            catch (IOException error) { Trace.WriteLine(error); }
+            catch (UnauthorizedAccessException error) { Trace.WriteLine(error); }
         }
     }
 }

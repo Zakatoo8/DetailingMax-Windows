@@ -1,5 +1,6 @@
+import { useAppReducedMotion } from '../../app/motion-preference'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { animate, AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { animate, AnimatePresence, motion } from 'motion/react'
 import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '../../components/ui'
 import { groupPriceInput } from '../../components/ui/price-input'
@@ -26,7 +27,7 @@ export function OrderChecklist({ choices, items, add, change, remove, unavailabl
   showErrors?: boolean
   showCompletion?: boolean
 }) {
-  const reduced = useReducedMotion()
+  const reduced = useAppReducedMotion()
   const [editKey, setEditKey] = useState('')
   const byId = useMemo(() => new Map(choices.map(choice => [lineKey(choice), choice])), [choices])
   const byGroup = useMemo(() => groups.map(group => choices.filter(choice => choice.source === group)), [choices])
@@ -145,7 +146,7 @@ function ChecklistLine({ line, change, remove, showErrors, showCompletion, autoE
 }
 
 export function OrderAmount({ total }: { total: number | null }) {
-  const reduced = useReducedMotion()
+  const reduced = useAppReducedMotion()
   const last = useRef(0)
   const [display, setDisplay] = useState(0)
   useEffect(() => {

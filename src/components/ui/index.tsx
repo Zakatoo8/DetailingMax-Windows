@@ -1,6 +1,7 @@
+import { useAppReducedMotion } from '../../app/motion-preference'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as ToggleGroup from '@radix-ui/react-toggle-group'
-import { motion, useReducedMotion } from 'motion/react'
+import { motion } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { track } from '../../lib/track'
@@ -71,7 +72,7 @@ export function OrderPlate({ value }: { value: string }) {
 export const tabs = ['cars', 'calendar', 'goods', 'clients', 'settings'] as const
 export type Tab = typeof tabs[number]
 export function Dock({ active, onChange, onAdd, animated = false }: { active: Tab, onChange: (tab: Tab) => void, onAdd: () => void, animated?: boolean }) {
-  const reduced = useReducedMotion()
+  const reduced = useAppReducedMotion()
   const nav = useRef<HTMLElement>(null)
   const [target, setTarget] = useState<{ x: number; scaleX: number }>()
   const moving = animated && !reduced

@@ -1,5 +1,6 @@
+import { useAppReducedMotion } from './motion-preference'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Dock, Toast, tabs, type Tab } from '../components/ui'
 import { orders, type OrderSummary } from '../db/orders'
 import { getSetting } from '../db/settings'
@@ -47,7 +48,7 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
   const finish = useCallback(() => {
     void getSetting('startup_tab').then(tab=>{if(tabs.includes(tab as Tab))select(tab as Tab)},()=>{}).finally(()=>setWelcoming(false))
   }, [select])
-  const reduced = useReducedMotion()
+  const reduced = useAppReducedMotion()
   useEffect(() => { if (!welcoming) track('tab_'+active) },[active,welcoming])
   useEffect(() => {
     if (welcoming) return
@@ -68,16 +69,16 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
     {!welcoming && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
       transition={{ duration: reduced ? .15 : .9 }}>
       <main className="screen workspace">
-        <div hidden={active !== 'cars'} className="h-full"><Cars revision={revision} newId={newId} /></div>
-        {active === 'goods' && <Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined}
+        <div hidden={active !== 'cars'} className="h-full workspace-panel"><Cars revision={revision} newId={newId} /></div>
+        {active === 'goods' && <div className='workspace-panel'><Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined}
           onAddToOrder={item => {
             setInitialItem({ source: 'special', id: item.id, name: item.name, defaultPrice: item.price })
             changeOrder(true)
-          }} /></Suspense>}
-        {active === 'settings' && <Suspense fallback={null}><Settings key={settingsVisit} {...settings} onDiagnostics={()=>setDiagnosticsOpen(true)} target={section} onTargetHandled={() => setSection(undefined)} /></Suspense>}
-        {active === 'calendar' && <Suspense fallback={null}><Calendar onOrder={setDetail} /></Suspense>}
-        {active === 'clients' && <Suspense fallback={null}><Clients targetId={searchTarget?.kind==='client'?searchTarget.id:undefined} onTargetHandled={()=>setSearchTarget(undefined)} revision={revision} onOrder={setDetail}
-          onNew={draft=>{setPrefill(draft);changeOrder(true)}} /></Suspense>}
+          }} /></Suspense></div>}
+        {active === 'settings' && <div className='workspace-panel'><Suspense fallback={null}><Settings key={settingsVisit} {...settings} onDiagnostics={()=>setDiagnosticsOpen(true)} target={section} onTargetHandled={() => setSection(undefined)} /></Suspense></div>}
+        {active === 'calendar' && <div className='workspace-panel'><Suspense fallback={null}><Calendar onOrder={setDetail} /></Suspense></div>}
+        {active === 'clients' && <div className='workspace-panel'><Suspense fallback={null}><Clients targetId={searchTarget?.kind==='client'?searchTarget.id:undefined} onTargetHandled={()=>setSearchTarget(undefined)} revision={revision} onOrder={setDetail}
+          onNew={draft=>{setPrefill(draft);changeOrder(true)}} /></Suspense></div>}
       </main>
       <Dock active={active} onChange={tab => { setSection(undefined); if (tab === 'settings') setSettingsVisit(value => value + 1); select(tab) }} onAdd={() => changeOrder(true)} animated />
       {orderOpen && <Suspense fallback={null}><NewOrder prefill={prefill} initialItem={initialItem}

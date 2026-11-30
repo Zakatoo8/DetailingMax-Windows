@@ -1,5 +1,5 @@
 import { Payments } from '../payments/Payments'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
 import { ru } from '../../i18n/ru'
@@ -33,6 +33,7 @@ export function SupplierBatches({ onChanged, dataRevision }: { onChanged: () => 
   const [batches, setBatches] = useState<Batch[]>([])
   const [filter, setFilter] = useState('all')
   const [pending, setPending] = useState(false)
+  const actionPending = useRef(false)
   const [revision, refresh] = useState(0)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -48,11 +49,13 @@ export function SupplierBatches({ onChanged, dataRevision }: { onChanged: () => 
     return () => { live = false }
   }, [revision,dataRevision])
   async function action(command: string, args?: {id: number; next: Status}) {
+    if (actionPending.current) return
+    actionPending.current = true
     setPending(true)
     setError('')
     try { await invoke<void>(command, args); refresh(n=>n+1); onChanged() }
     catch (cause) { setError(typeof cause === 'string' ? cause : copy.error) }
-    finally { setPending(false) }
+    finally { actionPending.current = false; setPending(false) }
   }
   return <details className="inventory-purchases">
     <summary>{copy.title}</summary>

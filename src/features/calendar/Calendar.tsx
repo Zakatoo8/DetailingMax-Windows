@@ -1,5 +1,6 @@
+import { useAppReducedMotion } from '../../app/motion-preference'
 import { useEffect,useState } from 'react'
-import { motion,useReducedMotion } from 'motion/react'
+import { motion } from 'motion/react'
 import { Button,Segmented } from '../../components/ui'
 import { appointments,type Appointment } from '../../db/appointments'
 import { clients } from '../../db/clients'
@@ -26,7 +27,7 @@ export function Calendar({onOrder}: {onOrder:(order:OrderSummary)=>void}){
   const [error,setError]=useState('')
   const [revision,refresh]=useState(0)
   const [editor,setEditor]=useState<{day:Date;entry?:Appointment;hour?:number}>()
-  const reduced=useReducedMotion()
+  const reduced=useAppReducedMotion()
   const [start,end]=dateBounds(date,period)
   const monthDays=period==='month'?monthGrid(date):[]
   const startKey=(monthDays[0]??start).getTime()

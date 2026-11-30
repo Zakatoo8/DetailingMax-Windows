@@ -159,3 +159,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .order-registration-region { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.05; gap:2px; }
 .order-registration-country { display:inline-flex; align-items:center; gap:3px; font-size:7px; letter-spacing:0; line-height:1; }
 .order-registration-country i { width:10px; height:7px; border:1px solid #585858; background:linear-gradient(to bottom,#fff 33%,#1c53a4 33% 66%,#bb2738 66%); }
+
+.workspace-panel { height:100%;min-height:0;animation:workspace-panel-in .28s var(--ease) both; }
+@keyframes workspace-panel-in {
+  from { opacity:.72;transform:translateY(5px); }
+  to { opacity:1;transform:none; }
+}

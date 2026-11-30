@@ -154,6 +154,18 @@ try {
   await until("document.querySelectorAll('.statistics-cards button').length === 7")
   await evaluate("[...document.querySelectorAll('.statistics-cards button')].find(b=>b.textContent.includes('Поступило')).click()")
   await until("document.querySelector('.statistics-panel')?.textContent.includes('Наличными')")
+  await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Внешний вид').click()")
+  await until("!!document.querySelector('[role=switch]')")
+  const panelAnimation = "parseFloat(getComputedStyle(document.querySelector('.workspace-panel:not([hidden])')).animationDuration)"
+  if (!(await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"))) {
+    assert.ok(await evaluate(panelAnimation) >= .2)
+  }
+  await evaluate("document.querySelector('[role=switch]').click()")
+  await until("document.documentElement.dataset.reducedMotion === 'true'")
+  assert.ok(await evaluate(panelAnimation) < .001)
+  await until("(async()=>await window.__TAURI_INTERNALS__.invoke('get_setting',{key:'reduced_motion'})==='1')()")
+  const reducedSettings=await invoke('get_setting',{key:'reduced_motion'})
+  assert.equal(reducedSettings,'1')
   console.log('E2E passed: XLSX links, cart, supplier payment, duplicate receipt prevention, stock, customer card/cash, statistics, 50-line order, both themes, hover controls and calendar.')
 } finally {
   socket?.close()
