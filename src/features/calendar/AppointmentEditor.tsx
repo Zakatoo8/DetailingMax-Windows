@@ -4,7 +4,7 @@ import { Dropdown } from '../../components/ui/Dropdown'
 import { ru } from '../../i18n/ru'
 import { appointments,type Appointment } from '../../db/appointments'
 import type { Client,Vehicle } from '../../db/records'
-import type { OrderSummary } from '../../db/orders'
+import { orders as orderActions, type OrderSummary } from '../../db/orders'
 import { formatPhone,isValidPhone,normalizePhone } from '../../lib/phone'
 import { formatPlate,isValidPlate,normalizePlate } from '../../lib/plate'
 import { CatalogPicker } from '../orders/CatalogPicker'
@@ -37,6 +37,19 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
   const [busy,setBusy]=useState(false)
   const saving=useRef(false)
   const [deleting,setDeleting]=useState(false)
+  const [removeOrder,setRemoveOrder]=useState(false)
+  const linked=orders.find(order=>order.id===entry?.orderId)
+  const statusOptions: Record<OrderSummary['status'], OrderSummary['status'][]> = {
+    planned:['in_progress','archived'], in_progress:['planned','ready'], ready:['in_progress','archived'], archived:['ready'],
+  }
+  async function actOnOrder(action: () => Promise<void>) {
+    if (saving.current) return
+    saving.current=true
+    setBusy(true)
+    try { await action(); onSaved() }
+    catch (cause) { setError(typeof cause==='string' ? cause : ru.carsScreen.detailError); setRemoveOrder(false) }
+    finally { saving.current=false; setBusy(false) }
+  }
   const brands=useCatalogOptions(null)
   const models=useCatalogOptions(brand||undefined)
   const generations=useCatalogOptions(model||undefined)
@@ -98,9 +111,22 @@ export function AppointmentEditor({entry,seed,day,entries,clients,vehicles,order
           <div className="inventory-controls"><Button type="submit">Сохранить запись</Button>
             {entry?.orderId&&!seed&&<Button ghost onClick={()=>onOrder(entry.orderId!)}>Открыть заказ</Button>}
             {entry&&<Button ghost onClick={()=>setDeleting(true)}>Удалить запись</Button>}</div>
+          {linked&&<div className="inventory-controls">
+            {statusOptions[linked.status].map(status=><Button ghost key={status} onClick={()=>void actOnOrder(()=>orderActions.changeStatus(linked.id,linked.status,status))}>
+              {ru.carsScreen.steps[status]}
+            </Button>)}
+            <Button ghost onClick={()=>setRemoveOrder(true)}>{ru.orderDeletion.title}</Button>
+          </div>}
         </div>
       </fieldset>
     </form>
+    {removeOrder&&linked&&<Modal open title={ru.orderDeletion.title} onChange={open=>{if(!open&&!busy)setRemoveOrder(false)}}>
+      <p>{ru.orderDeletion.message}</p>
+      <div className="order-actions">
+        <Button ghost disabled={busy} onClick={()=>setRemoveOrder(false)}>{ru.carsScreen.cancel}</Button>
+        <Button disabled={busy} onClick={()=>void actOnOrder(()=>orderActions.remove(linked.id))}>{ru.orderDeletion.confirm}</Button>
+      </div>
+    </Modal>}
     {deleting&&entry&&<Modal open title="Удалить запись?" onChange={open=>{if(!open)setDeleting(false)}}>
       <Button onClick={()=>{setDeleting(false);void appointments.remove(entry.id).then(onSaved,()=>setError('Не удалось удалить запись.'))}}>Удалить</Button>
     </Modal>}

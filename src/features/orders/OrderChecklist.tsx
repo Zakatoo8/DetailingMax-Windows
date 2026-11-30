@@ -79,6 +79,12 @@ function ChecklistLine({ line, change, remove, showErrors, showCompletion, autoE
   showCompletion: boolean
   autoEdit: boolean; onAutoEdit: () => void
 }) {
+  const [nameDraft, setNameDraft] = useState<string>()
+  function finishName() {
+    const name = nameDraft?.trim()
+    if (name && name !== line.name) change({ ...line, name })
+    setNameDraft(undefined)
+  }
   const price = parseMoney(line.priceText)
   const invalid = price === null || price < 0
   const [editing, setEditing] = useState(false)
@@ -93,8 +99,20 @@ function ChecklistLine({ line, change, remove, showErrors, showCompletion, autoE
     if (autoEdit) onAutoEdit()
   }
   const lowStock = line.stock !== undefined && line.quantity > line.stock
-  return <div className="order-item" aria-label={line.name}>
-    <div className="order-line-main"><span>{line.name}</span>
+  return <div className="order-item" data-completed={showCompletion && line.completed} aria-label={line.name}>
+    <div className="order-line-main">
+      {showCompletion && <button type="button" className="order-completion" role="checkbox"
+        aria-label={copy.completed(line.name)} aria-checked={line.completed}
+        onClick={() => change({ ...line, completed: !line.completed })}><Check size={14} strokeWidth={2} /></button>}
+      {showCompletion ? nameDraft === undefined
+        ? <button type="button" className="order-line-name" onClick={()=>setNameDraft(line.name)}>{line.name}</button>
+        : <input autoFocus className="order-line-name" aria-label={copy.editName} maxLength={160}
+            value={nameDraft} onChange={event=>setNameDraft(event.target.value)} onBlur={finishName}
+            onKeyDown={event=>{
+              if (event.key === 'Enter') { event.preventDefault(); finishName() }
+              if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setNameDraft(undefined) }
+            }}/>
+        : <span>{line.name}</span>}
       {line.source === 'stock' && <span className="badge" data-status="4">{copy.stock}</span>}
       {line.source === 'special' && <Badge index={3} />}
     </div>
@@ -106,9 +124,6 @@ function ChecklistLine({ line, change, remove, showErrors, showCompletion, autoE
         <button type="button" aria-label={copy.more(line.name)} disabled={line.quantity >= Number.MAX_SAFE_INTEGER}
           onClick={() => change({ ...line, quantity: line.quantity + 1 })}><Plus size={12} strokeWidth={1.5} /></button>
       </div>
-      {showCompletion && <button type="button" className="order-completion" role="checkbox"
-        aria-label={copy.completed(line.name)} aria-checked={line.completed}
-        onClick={() => change({ ...line, completed: !line.completed })}><Check size={14} strokeWidth={2} /></button>}
       <div className="order-price">
         {line.source !== 'custom' && !invalid && line.defaultPrice !== null && price !== line.defaultPrice && <s>{formatMoney(line.defaultPrice)}</s>}
         {active ? <><input ref={input} type="text" inputMode="decimal" aria-label={copy.price(line.name)} aria-invalid={showErrors && invalid}

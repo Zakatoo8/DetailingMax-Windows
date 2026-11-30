@@ -108,6 +108,7 @@ export const ru = {
     clientSaved: 'Клиент сохранён', vehicleSaved: 'Автомобиль сохранён', recordArchived: 'Карточка перенесена в архив', recordDeleted: 'Карточка удалена',
   },
   newOrder: {
+    editName: 'Название позиции',
     customer: 'Заказчик', name: 'ФИО', phone: 'Телефон', vehicle: 'Автомобиль',
     brand: 'Марка', model: 'Модель', generation: 'Поколение', plate: 'Госномер',
     accept: 'Принять автомобиль', checklist: 'Чек-лист', create: 'Создать заказ', saving: 'Сохраняем…',

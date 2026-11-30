@@ -125,6 +125,7 @@ fn main() {
             order_workspace::list_order_summaries,
             order_workspace::read_order_details,
             order_workspace::update_order,
+            order_workspace::change_order_status,
             order_workspace::delete_order,
             repositories::list_services,
             repositories::list_products,

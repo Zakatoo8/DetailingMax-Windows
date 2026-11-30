@@ -46,6 +46,7 @@ interface Edit {
   items: Array<DraftItem & { itemId?: number; purchaseStatus?: PurchaseStatus }>
 }
 export const orders = {
+  changeStatus: (id: number, expected: Order['status'], next: Order['status']) => invoke<void>('change_order_status', { id, expected, next }),
   remove: (id: number) => invoke<void>('delete_order', { id }),
   summaries: () => invoke<OrderSummary[]>('list_order_summaries'),
   details: (id: number) => invoke<Details>('read_order_details', { id }),

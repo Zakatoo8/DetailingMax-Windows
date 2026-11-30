@@ -326,6 +326,12 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
         .collect();
     for item in edit.items {
         let line = item.line;
+        let renamed = line.name.as_deref().map(str::trim);
+        if renamed.is_some_and(|name| name.is_empty() || name.chars().count() > 160) {
+            return Err(SaveError::Invalid(
+                "Введите название позиции до 160 символов.",
+            ));
+        }
         if let Some(status) = &item.purchase_status {
             if line.source.key() != "special"
                 || !matches!(status.as_str(), "needed" | "ordered" | "received")
@@ -366,11 +372,18 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
                 )?;
             }
             tx.execute(
-                "UPDATE order_items SET price=?1,quantity=?2,completed=?3,purchase_status=coalesce(?5,purchase_status) WHERE id=?4",
-                params![line.price, line.quantity, line.completed, id,item.purchase_status],
+                "UPDATE order_items SET price=?1,quantity=?2,completed=?3,purchase_status=coalesce(?5,purchase_status),name=coalesce(?6,name) WHERE id=?4",
+                params![line.price, line.quantity, line.completed, id,item.purchase_status,renamed],
             )?;
         } else {
+            let renamed = renamed.map(str::to_owned);
             insert_line(&tx, edit.id, line)?;
+            if let Some(name) = renamed {
+                tx.execute(
+                    "UPDATE order_items SET name=?1 WHERE id=?2",
+                    params![name, tx.last_insert_rowid()],
+                )?;
+            }
         }
     }
     for old in history.into_values() {
@@ -395,6 +408,30 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
     )?;
     tx.commit()?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn change_order_status(
+    app: AppHandle,
+    id: i64,
+    expected: String,
+    next: String,
+) -> Result<(), String> {
+    crate::inventory::run(app, move |db| {
+        let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+        let current: Option<String> = tx.query_row("SELECT status FROM orders WHERE id=?1", [id], |r| r.get(0)).optional()?;
+        if current.as_deref() != Some(expected.as_str()) || !status_step(&expected,&next) {
+            return Ok(Err("Статус заказа изменился. Откройте запись заново.".to_owned()));
+        }
+        if expected != next {
+            let actor: String = tx.query_row(
+                "SELECT coalesce((SELECT value FROM settings WHERE key='user_name'),'Владелец')", [], |r|r.get(0))?;
+            log(&tx,id,&actor,"status",&expected,&next)?;
+            tx.execute("UPDATE orders SET status=?1,status_changed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),revision=revision+1 WHERE id=?2",params![next,id])?;
+        }
+        tx.commit()?;
+        Ok(Ok(()))
+    }).await?
 }
 
 #[tauri::command]
@@ -437,7 +474,7 @@ mod tests {
                     purchase_status: None,
                     line: Line {
                         source: Source::Stock,
-                        name: None,
+                        name: Some("Снимок заказа".into()),
                         id: 1,
                         quantity: 3,
                         price: 150,
@@ -456,6 +493,14 @@ mod tests {
             )
             .unwrap();
         assert_eq!(row, (3, 450, 2, "ready".into()));
+        let names: (String, String) = db
+            .query_row(
+                "SELECT i.name,p.name FROM order_items i JOIN products p ON p.id=i.product_id",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(names, ("Снимок заказа".into(), "Товар".into()));
         let stale = save(
             &db,
             Edit {
