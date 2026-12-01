@@ -1,10 +1,11 @@
 import { invoke } from '../../lib/track'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Button, Modal } from '../../components/ui'
+import { Button, Modal, Toast } from '../../components/ui'
 import type { SpecialOrderProduct } from '../../db/records'
 import { ru } from '../../i18n/ru'
 import { formatMoney } from '../../lib/money'
+import { importLegacyCart } from './supplier-cart'
 import { supplierFilter, splitHeading } from './supplier-catalog'
 
 const copy = ru.supplierPrice
@@ -37,46 +38,37 @@ function category(item: SpecialOrderProduct) {
   return section ? splitHeading(item.section).label : copy.unsectioned
 }
 
-export function SupplierCatalog({ items, query, onQuery, loading, onAdd, onCartSaved }: {
+export function SupplierCatalog({ items, query, onQuery, loading }: {
   items: SpecialOrderProduct[]
   query: string
   onQuery: (value: string) => void
   loading: boolean
-  onCartSaved?: () => void
-  onAdd?: (item: SpecialOrderProduct) => void
 }) {
-  const [cart, setCart] = useState<Record<string, number>>(() => {
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem('supplier-cart') ?? '{}')
-      return stored && typeof stored === 'object' && !Array.isArray(stored)
-        ? Object.fromEntries(Object.entries(stored).filter(([id,n])=>/^\d+$/.test(id)&&Number.isInteger(n)&&n>0&&n<=10000)) : {}
-    } catch { return {} }
-  })
-  const [cartOpen,setCartOpen] = useState(false)
-  const [cartBusy,setCartBusy] = useState(false)
   const savingCart = useRef(false)
+  const [cartBusy,setCartBusy] = useState(false)
   const [cartError,setCartError] = useState('')
-  const [cartNotice,setCartNotice] = useState('')
-  function updateCart(id: number, quantity: number) {
-    const next = {...cart}
-    if (quantity > 0) next[id] = Math.min(quantity,10000)
-    else delete next[id]
-    try { localStorage.setItem('supplier-cart',JSON.stringify(next)) } catch { setCartError('Корзина доступна до закрытия приложения.') }
-    setCart(next)
-  }
-  const cartLines = Object.entries(cart).map(([id,quantity])=>({id:Number(id),quantity,item:items.find(item=>item.id===Number(id))}))
-  const cartTotal = cartLines.reduce((sum,line)=>sum+(line.item?.cost??0)*line.quantity,0)
-  async function saveCart() {
-    if(savingCart.current || !cartLines.length) return
+  const [cartNotice,setCartNotice] = useState(0)
+  useEffect(() => {
+    if (!cartNotice) return
+    const timer = setTimeout(()=>setCartNotice(0), 2400)
+    return ()=>clearTimeout(timer)
+  }, [cartNotice])
+  async function addToCart(productId: number) {
+    if (savingCart.current) return
     savingCart.current = true
-    setCartBusy(true);setCartError('')
+    setCartError('')
+    setCartBusy(true)
     try {
-      const id=await invoke<number>('save_supplier_cart',{lines:cartLines.map(({id,quantity})=>({id,quantity}))})
-      try { localStorage.removeItem('supplier-cart') } catch { /* Закупка уже сохранена в базе. */ }
-      setCart({});setCartOpen(false);onCartSaved?.()
-      setCartNotice('Сохранён черновик закупки №'+id)
-    } catch(cause) {setCartError(typeof cause==='string'?cause:'Не удалось сохранить закупку.')}
-    finally{savingCart.current=false;setCartBusy(false)}
+      await importLegacyCart()
+      await invoke('adjust_supplier_cart', { productId, delta: 1 })
+      setSelected(undefined)
+      setCartNotice(Date.now())
+    } catch (cause) {
+      setCartError(typeof cause === 'string' ? cause : ru.supplierBatches.error)
+    } finally {
+      savingCart.current = false
+      setCartBusy(false)
+    }
   }
   const [section, setSection] = useState<string | null>(null)
   const [linkError, setLinkError] = useState(false)
@@ -120,10 +112,11 @@ export function SupplierCatalog({ items, query, onQuery, loading, onAdd, onCartS
       <button type="button" className="supplier-item-name" title={item.name}
         data-link={!!item.sourceUrl} onClick={() => {
           setLinkError(false)
+          setCartError('')
           if (item.sourceUrl) void invoke('open_supplier_link',{value:item.sourceUrl}).catch(()=>setLinkError(true))
           else setSelected(item)
         }}>{item.shortName}</button>
-      <button type="button" className="supplier-retail" aria-label={'Подробнее: '+item.shortName} onClick={()=>setSelected(item)}>
+      <button type="button" className="supplier-retail" aria-label={'Подробнее: '+item.shortName} onClick={()=>{setCartError('');setSelected(item)}}>
         {item.price === null ? copy.onRequest : formatMoney(item.price)}
       </button>
     </div>
@@ -132,7 +125,6 @@ export function SupplierCatalog({ items, query, onQuery, loading, onAdd, onCartS
     <div className="inventory-controls supplier-search">
       <input className="cars-search" aria-label={copy.search} placeholder={copy.searchHint} value={query}
         onChange={event => { onQuery(event.target.value); scroller.current?.scrollTo(0, 0) }}/>
-      <Button ghost onClick={()=>{setCartNotice('');setCartOpen(true)}}>Корзина · {cartLines.length}</Button>
     </div>
     {counts.size > 0 && <nav className="supplier-chips" aria-label={copy.sections}>
       <button type="button" aria-pressed={active === null} onClick={() => choose(null)}>{copy.all}<small>{items.length}</small></button>
@@ -150,29 +142,16 @@ export function SupplierCatalog({ items, query, onQuery, loading, onAdd, onCartS
           </div>)}
         </div> : rows.map((row, index) => <div key={row.key} className="supplier-list-row">{render(row, index)}</div>)}
     </div>
-    {cartNotice&&<p role="status" className="order-muted">{cartNotice}</p>}
-    {cartOpen&&<Modal open title="Корзина поставщика" onChange={open=>{if(!open&&!cartBusy)setCartOpen(false)}}>
-      {!cartLines.length&&<p>Корзина пуста.</p>}
-      {cartLines.map(({id,quantity,item})=><div className="inventory-controls" key={id}>
-        <span>{item?.shortName??'Товар №'+id}</span>
-        <Button ghost disabled={cartBusy} onClick={()=>updateCart(id,quantity-1)}>−</Button>
-        <span>{quantity}</span>
-        <Button ghost disabled={cartBusy||quantity>=10000} onClick={()=>updateCart(id,quantity+1)}>+</Button>
-        <span>{item?.cost!=null?formatMoney(item.cost):copy.unknown}</span>
-      </div>)}
-      <p>Закупочная сумма: {cartLines.some(line=>line.item?.cost==null)||!Number.isSafeInteger(cartTotal)?copy.unknown:formatMoney(cartTotal)}</p>
-      {cartError&&<p role="alert" className="order-error">{cartError}</p>}
-      <Button disabled={cartBusy||!cartLines.length||cartLines.some(line=>!line.item)} onClick={()=>void saveCart()}>Сохранить закупку</Button>
-    </Modal>}
+    {cartNotice && <Toast>{ru.supplierCart.added}</Toast>}
     {selected && <Modal open title={selected.name} className="inventory-modal supplier-item-detail"
-      onChange={open => { if (!open) setSelected(undefined) }}>
+      onChange={open => { if (!open && !savingCart.current) setSelected(undefined) }}>
       <dl>
         {selected.sku && <div><dt>{copy.sku}</dt><dd>{selected.sku}</dd></div>}
         <div><dt>{copy.wholesale}</dt><dd>{selected.cost === null ? copy.unknown : formatMoney(selected.cost)}</dd></div>
         <div><dt>{copy.retail}</dt><dd>{selected.price === null ? copy.onRequest : formatMoney(selected.price)}</dd></div>
       </dl>
-      <Button ghost onClick={()=>{updateCart(selected.id,(cart[selected.id]??0)+1);setSelected(undefined)}}>В корзину поставщика</Button>
-      {onAdd && <Button onClick={() => { onAdd(selected); setSelected(undefined) }}>{copy.addToOrder}</Button>}
+      {cartError && <p className="order-error" role="alert">{cartError}</p>}
+      <Button disabled={cartBusy} onClick={()=>void addToCart(selected.id)}>{ru.supplierCart.add}</Button>
     </Modal>}
   </>
 }

@@ -132,7 +132,8 @@ mod tests {
             INSERT INTO order_items(order_id,kind,name,default_price,price,quantity) VALUES(1,'custom','Работа',10000,10000,1);
             INSERT INTO special_order_products(name,name_key,price) VALUES('Товар','товар',200);
             INSERT INTO supplier_batches(status) VALUES('ordered');
-            INSERT INTO supplier_batch_items VALUES(1,-1,0,1,'Товар',2,5000);").unwrap();
+            INSERT INTO supplier_batch_items(batch_id,source_id,source_order_id,supplier_product_id,name,quantity,cost)
+              VALUES(1,-1,0,1,'Товар',2,5000);").unwrap();
         assert!(record(&db, Kind::Customer, 1, 3000, "card")
             .unwrap()
             .is_ok());

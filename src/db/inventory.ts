@@ -4,7 +4,15 @@ import type { Product, Service } from './records'
 type StockDraft = Omit<Product, 'id' | 'archived'> & { id?: number }
 type ServiceDraft = Omit<Service, 'id' | 'archived'> & { id?: number }
 export type PurchaseStatus = 'needed' | 'ordered' | 'received'
-export interface Purchase { id: number; orderId: number; name: string; quantity: number; status: PurchaseStatus }
+export interface Purchase {
+  id: number
+  orderId: number
+  name: string
+  quantity: number
+  status: PurchaseStatus
+  managedByBatch: boolean
+  archived: boolean
+}
 export interface ImportProfile {
   sheet: string
   header: number

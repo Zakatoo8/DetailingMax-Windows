@@ -14,6 +14,8 @@
 }
 body { margin:0; font-family:Manrope,"Segoe UI",sans-serif; color:var(--t); background:var(--bg); transition:background .7s,color .7s; }
 button { cursor:pointer; }
+:is(button, summary, [role="option"], .badge, .titlebar, .field > span) { user-select:none; }
+:is(input, textarea, .order-line-name, .supplier-item-name, .inventory-row strong > button, .client-row strong) { user-select:text; }
 :focus-visible { outline:2px solid var(--a); outline-offset:3px; }
 html[data-reduced-motion="true"] *,html[data-reduced-motion="true"] *::before,html[data-reduced-motion="true"] *::after { animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important;transition-delay:0ms!important; }
 .ui-toggle { display:inline-grid;align-items:center;width:52px;height:30px;flex:0 0 52px;padding:3px;border:1px solid var(--b);border-radius:20px;background:var(--s2); }
@@ -39,7 +41,7 @@ h1 { font-size:34px; font-weight:800; letter-spacing:-.025em; margin-bottom:22px
 .field { display:block;background:var(--s);border:1px solid var(--b);border-radius:12px;padding:9px 13px;transition:border-color .3s,box-shadow .3s; }
 .field:focus-within { border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 14%,transparent); }
 .field span { display:block;font-size:11px;color:var(--muted-ink); }
-.field input { display:block;width:100%;font-size:15px;font-weight:600;outline:none; }
+.field input { display:block;width:100%;min-width:0;padding:1px 2px;font-size:15px;font-weight:600;line-height:1.45;outline:none; }
 .plate { display:inline-flex;align-items:center;gap:8px;background:var(--bg);border:1.5px solid var(--t);border-radius:6px;padding:3px 9px;font-size:13px;font-weight:800;letter-spacing:.06em; }
 .plate::after { content:"RUS";font-size:7px;border-left:1px solid var(--m);padding-left:6px;color:var(--muted-ink); }
 .dock { position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:8px;border-radius:24px;background:color-mix(in srgb,var(--s) 78%,transparent);backdrop-filter:blur(20px);border:1px solid var(--b);box-shadow:0 14px 44px #00000024;white-space:nowrap; }
@@ -50,9 +52,11 @@ h1 { font-size:34px; font-weight:800; letter-spacing:-.025em; margin-bottom:22px
 .dock button[aria-current] svg { transform:rotate(180deg); }
 .dock .plus { background:var(--t);color:var(--bg);padding:6px 18px;margin:0 6px; }
 .veil { position:fixed;inset:36px 0 0;background:#0006;backdrop-filter:blur(7px);animation:fade .5s;z-index:4; }
-.modal { position:fixed;left:50%;top:calc(50% + 18px);translate:-50% -50%;width:min(940px,92vw);max-height:90vh;overflow:auto;background:var(--bg);border:1px solid var(--b);border-radius:24px;box-shadow:var(--sh);padding:26px 30px;animation:modal-in .6s var(--ease);z-index:5; }
-.modal h2 { font-size:22px;font-weight:800;margin-bottom:16px; }
-.close { position:absolute;top:26px;right:30px; }
+.modal { position:fixed;left:50%;top:calc(50% + 18px);translate:-50% -50%;width:min(940px,calc(100vw - 32px));max-height:calc(100dvh - 60px);overflow:auto;background:var(--bg);border:1px solid var(--b);border-radius:24px;box-shadow:var(--sh);padding:26px 30px;animation:modal-in .6s var(--ease);z-index:5; }
+.modal h2 { font-size:22px;font-weight:800;line-height:1.35;margin-bottom:16px;padding-inline-end:44px;overflow-wrap:anywhere; }
+.modal:focus-visible { outline:none; }
+.close { position:absolute;top:20px;right:22px;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:var(--muted-ink); }
+.close:hover { background:var(--s2);color:var(--t); }
 .toast { position:fixed;left:50%;top:60px;translate:-50% 0;background:var(--t);color:var(--bg);padding:12px 22px;border-radius:14px;font-size:14px;font-weight:700;animation:toast-in .5s var(--ease);z-index:8; }
 @keyframes fade { from { opacity:0 } }
 @keyframes modal-in { from { opacity:0;transform:translateY(30px) scale(.96) } }
@@ -128,7 +132,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   border-radius:12px;
   box-shadow:0 0 0 2px color-mix(in srgb,var(--a) 55%,transparent);
 }
-.field :is(input, textarea, select):focus-visible { box-shadow:none; }
+.field :is(input, textarea, select):focus-visible { border-radius:0;box-shadow:none; }
 .field:has([aria-invalid="true"]) {
   border-color:var(--a);
   box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 16%,transparent);

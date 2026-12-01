@@ -1,7 +1,4 @@
 import { Payments } from '../payments/Payments'
-import { clients } from '../../db/clients'
-import { Dropdown } from '../../components/ui/Dropdown'
-import { vehicles } from '../../db/vehicles'
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
 import type { PurchaseStatus } from '../../db/inventory'
@@ -15,7 +12,7 @@ import { OrderAmount, OrderChecklist } from '../orders/OrderChecklist'
 import { orderTotal, type Choice, type Line } from '../orders/order-draft'
 import { useOrderChoices } from '../orders/use-order-catalog'
 
-type DetailLine = Line & { originalName?: string; itemId?: number; purchaseStatus?: PurchaseStatus }
+type DetailLine = Line & { itemId?: number; purchaseStatus?: PurchaseStatus }
 type Status = OrderSummary['status']
 const copy = ru.carsScreen
 const badge = { planned: 6, in_progress: 0, ready: 1, archived: 2 } as const
@@ -25,17 +22,6 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
   const { choices, loadingChoices, catalogError } = useOrderChoices()
   const [revision, setRevision] = useState(0)
   const [items, setItems] = useState<DetailLine[]>()
-  const [replacement, setReplacement] = useState<number>()
-  const [directory, setDirectory] = useState<{ value: number; label: string }[]>()
-  async function loadDirectory() {
-    try {
-      const [cars, people] = await Promise.all([vehicles.list(), clients.list()])
-      const names = new Map(people.filter(client=>!client.archived).map(client=>[client.id,client.name]))
-      setDirectory(cars.filter(car=>!car.archived&&names.has(car.clientId)).map(car=>({
-        value:car.id,label:names.get(car.clientId)+' · '+car.brand+' '+car.model+' · '+car.plate,
-      })))
-    } catch { setError(copy.detailError) }
-  }
   const [note, setNote] = useState(order.note)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -68,7 +54,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
     setSaving(true)
     setError('')
     try {
-      await orders.update({ id:order.id,revision,vehicle_id:replacement,note,status,items:items.map(line=>({
+      await orders.update({ id:order.id,revision,note,status,items:items.map(line=>({
         itemId:line.itemId,source:line.source,id:line.id,quantity:line.quantity,
         name:line.source==='custom'||line.name!==line.originalName?line.name:undefined,
         purchaseStatus:line.purchaseStatus, price:parseMoney(line.priceText)!,completed:line.completed,
@@ -87,16 +73,18 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
     <Modal open title={copy.orderTitle(order.id)} onChange={open => { if (!open && !busy.current) onClose() }}
       onEscapeKeyDown={event=>{if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"],input.order-line-name')) event.preventDefault()}}
       className="new-order-modal order-detail-modal">
-      <fieldset className="order-columns" disabled={saving}>
+      <div className="order-columns" aria-busy={saving} ref={element => { if (element) element.inert = saving }}>
         <div className="order-meta">
           <div className="order-customer-summary"><small>{ru.newOrder.customer}</small><strong>{order.name}</strong><p>{formatPhone(order.phone)}</p></div>
-          <h3>{ru.newOrder.vehicle}</h3><p><strong>{order.brand} {order.model}</strong> · {generation}</p>
-          <p><OrderPlate value={order.plate} /></p>
-          {directory ? <Dropdown label={ru.orderDeletion.changeVehicle} value={replacement??''}
-            options={[{value:'',label:ru.orderDeletion.keepVehicle},...directory]} onChange={value=>setReplacement(Number(value)||undefined)}/>
-            : <Button ghost onClick={()=>void loadDirectory()}>{ru.orderDeletion.changeVehicle}</Button>}
-          <p>{copy.received(stamp.format(new Date(order.receivedAt)))}</p>
-          <p><Badge index={badge[order.status]} /> · {stamp.format(new Date(order.statusChangedAt))}</p>
+          <h3>{ru.newOrder.vehicle}</h3>
+          <div className="order-vehicle-summary">
+            <p><strong>{order.brand} {order.model}</strong> · {generation}</p>
+            <OrderPlate value={order.plate} />
+          </div>
+          <div className="order-dates">
+            <span>{copy.received(stamp.format(new Date(order.receivedAt)))}</span>
+            <span><Badge index={badge[order.status]} /> · {stamp.format(new Date(order.statusChangedAt))}</span>
+          </div>
           <Payments kind="customer" id={order.id} total={order.total}/>
           <label className="field"><span>{copy.note}</span><textarea value={note} onChange={event => setNote(event.target.value)} /></label>
         </div>
@@ -109,9 +97,9 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
           {!items && !error && <div className="car-skeleton" aria-busy="true" />}
           {error && <p className="order-error" role="alert">{error}</p>}
           <div className="order-totals"><OrderAmount total={total} />
-            <Button disabled={!items || total===null} onClick={()=>void save(order.status)}>{copy.save}</Button></div>
+            <Button disabled={saving || !items || total===null} onClick={()=>void save(order.status)}>{copy.save}</Button></div>
         </div>
-      </fieldset>
+      </div>
     </Modal>
   </>
 }

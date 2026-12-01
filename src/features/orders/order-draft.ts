@@ -24,7 +24,7 @@ export type Choice = {
   defaultPrice: number | null
   stock?: number
 }
-export type Line = Choice & { quantity: number; priceText: string; completed: boolean }
+export type Line = Choice & { quantity: number; priceText: string; completed: boolean; originalName?: string }
 
 export function catalogSelection(field: 'brandId' | 'modelId' | 'generationId', value: string) {
   switch (field) {

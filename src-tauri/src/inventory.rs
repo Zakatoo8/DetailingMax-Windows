@@ -130,15 +130,21 @@ pub struct Purchase {
     name: String,
     quantity: i64,
     status: String,
+    managed_by_batch: bool,
+    archived: bool,
 }
 
 #[tauri::command]
 pub async fn list_purchases(app: AppHandle) -> Result<Vec<Purchase>, String> {
     run(app,|db|{
-        let mut stmt=db.prepare("SELECT i.id,i.order_id,i.name,i.quantity,i.purchase_status FROM order_items i
-            JOIN orders o ON o.id=i.order_id WHERE i.special_order_product_id IS NOT NULL
-            AND (o.status!='archived' OR i.purchase_status!='received') ORDER BY i.purchase_status!='needed',i.id DESC")?;
-        let result=stmt.query_map([],|r|Ok(Purchase{id:r.get(0)?,order_id:r.get(1)?,name:r.get(2)?,quantity:r.get(3)?,status:r.get(4)?}))?.collect();
+        let mut stmt=db.prepare("SELECT i.id,i.order_id,i.name,i.quantity,i.purchase_status,
+            EXISTS(SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
+                WHERE b.source_id=i.id AND b.source_order_id=i.order_id
+                  AND b.supplier_product_id=i.special_order_product_id AND s.status IN ('ordered','received')),
+            o.status='archived'
+            FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.special_order_product_id IS NOT NULL
+            ORDER BY i.purchase_status!='needed',i.id DESC")?;
+        let result=stmt.query_map([],|r|Ok(Purchase{id:r.get(0)?,order_id:r.get(1)?,name:r.get(2)?,quantity:r.get(3)?,status:r.get(4)?,managed_by_batch:r.get(5)?,archived:r.get(6)?}))?.collect();
         result
     }).await
 }

@@ -105,17 +105,18 @@ function ChecklistLine({ line, change, remove, showErrors, showCompletion, autoE
       {showCompletion && <button type="button" className="order-completion" role="checkbox"
         aria-label={copy.completed(line.name)} aria-checked={line.completed}
         onClick={() => change({ ...line, completed: !line.completed })}><Check size={14} strokeWidth={2} /></button>}
-      {showCompletion ? nameDraft === undefined
+      <div className="order-line-label">
+        {nameDraft === undefined
         ? <button type="button" className="order-line-name" onClick={()=>setNameDraft(line.name)}>{line.name}</button>
         : <input autoFocus className="order-line-name" aria-label={copy.editName} maxLength={160}
             value={nameDraft} onChange={event=>setNameDraft(event.target.value)} onBlur={finishName}
             onKeyDown={event=>{
               if (event.key === 'Enter') { event.preventDefault(); finishName() }
               if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setNameDraft(undefined) }
-            }}/>
-        : <span>{line.name}</span>}
-      {line.source === 'stock' && <span className="badge" data-status="4">{copy.stock}</span>}
-      {line.source === 'special' && <Badge index={3} />}
+            }}/>}
+        {line.source === 'stock' && <span className="badge" data-status="4">{copy.stock}</span>}
+        {line.source === 'special' && <Badge index={3} />}
+      </div>
     </div>
     <div className="order-line-controls">
       <div className="order-quantity">

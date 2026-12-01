@@ -1,9 +1,10 @@
 import { SupplierBatches } from './SupplierBatches'
+import { ShoppingBasket } from 'lucide-react'
 import { useEffect,useMemo,useRef,useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button, Badge, Modal, Segmented, Toast } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
-import { inventory, type ImportReport, type Purchase } from '../../db/inventory'
+import { inventory, type ImportReport } from '../../db/inventory'
 import { products } from '../../db/products'
 import { services } from '../../db/services'
 import type { SearchHit } from '../../db/preferences'
@@ -15,7 +16,6 @@ import { StockEditor } from './StockEditor'
 import { PriceImport } from './PriceImport'
 import { SupplierImport } from './SupplierImport'
 import { SupplierCatalog } from './SupplierCatalog'
-import { PurchaseSelect } from './PurchaseSelect'
 import { formatPriceDate, supplierPrice, type SupplierStatus } from '../../db/supplier-price'
 import { ru } from '../../i18n/ru'
 import './inventory.css'
@@ -26,11 +26,11 @@ function matches(query:string, value:string) {
   return !keys.length||keys.some(key=>haystack.some(text=>text.includes(key)))
 }
 
-export function Inventory({target,onAddToOrder}:{target?:SearchHit;onAddToOrder?:(item:SpecialOrderProduct)=>void} = {}) {
+export function Inventory({target}:{target?:SearchHit} = {}) {
   const [tab,setTab]=useState('В наличии')
   const [stock,setStock]=useState<Product[]>([])
   const [special,setSpecial]=useState<SpecialOrderProduct[]>([])
-  const [purchases,setPurchases]=useState<Purchase[]>([])
+  const [cartOpen,setCartOpen]=useState(false)
   const [threshold,setThreshold]=useState(2)
   const [query,setQuery]=useState('')
   const [category,setCategory]=useState('')
@@ -55,9 +55,9 @@ export function Inventory({target,onAddToOrder}:{target?:SearchHit;onAddToOrder?
   useEffect(()=>{if(target){setTab(target.kind==='special'?'Под заказ':'В наличии');setCategory('');setQuery(target.name);scroller.current?.scrollTo(0,0)}},[target])
   useEffect(()=>{
     let alive=true
-    Promise.all([products.list(),products.listSpecialOrders(),inventory.purchases(),getSetting('stock_threshold')]).then(([a,b,c,d])=>{
+    Promise.all([products.list(),products.listSpecialOrders(),getSetting('stock_threshold')]).then(([a,b,d])=>{
       if(!alive)return
-      setStock(a);setSpecial(b);setPurchases(c);setError('')
+      setStock(a);setSpecial(b);setError('')
       if(d&&/^\d+$/.test(d))setThreshold(Number(d))
     },()=>{if(alive)setError('Не удалось загрузить товары.')}).finally(()=>{if(alive)setLoading(false)})
     return()=>{alive=false}
@@ -114,23 +114,34 @@ export function Inventory({target,onAddToOrder}:{target?:SearchHit;onAddToOrder?
     </div>
   }
   const summary=report?'Добавлено '+report.added+' · Обновлено '+report.updated+' · Удалено '+report.removed:''
-  return <div className="inventory-page">
+  return <div className="inventory-page" data-dragging={dragging}
+    onDragOver={event=>{
+      if (stockTab || !event.dataTransfer.types.includes('Files')) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect='copy'
+      setDragging(true)
+    }}
+    onDragLeave={event=>{if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false)}}
+    onDrop={event=>{
+      if (stockTab || !event.dataTransfer.files.length) return
+      event.preventDefault()
+      setDragging(false)
+      chooseFile(event.dataTransfer.files[0])
+    }}>
     <div className="cars-header"><h1>Товары</h1>
       <Segmented options={['В наличии','Под заказ']} value={tab} label="Виды товаров" onChange={next=>{setTab(next);setCategory('');setQuery('');scroller.current?.scrollTo(0,0)}}/>
       {!stockTab&&priceStatus?.canRestore&&<details className="supplier-menu">
         <summary aria-label={ru.supplierPrice.actions}>···</summary>
         <Button ghost onClick={()=>setRestoreOpen(true)}>{ru.supplierPrice.restore}</Button>
       </details>}
-      <Button onClick={()=>stockTab?setEditor(null):fileInput.current?.click()}>{stockTab?'Добавить товар':ru.supplierPrice.upload}</Button>
+      <Button ghost className="supplier-cart-trigger" onClick={()=>setCartOpen(true)}><ShoppingBasket size={17} strokeWidth={1.5}/>{ru.supplierCart.title}</Button>
+      <Button className="inventory-primary" onClick={()=>stockTab?setEditor(null):fileInput.current?.click()}>{stockTab?'Добавить товар':ru.supplierPrice.upload}</Button>
     </div>
     <input type="file" accept=".xlsx,.xls,.csv" hidden ref={fileInput} onChange={event=>{chooseFile(event.target.files?.[0]);event.target.value=''}}/>
     {!stockTab&&<div className="supplier-toolbar">
       <p className="order-muted">{priceStatus?.current?.date
         ? ru.supplierPrice.active(formatPriceDate(priceStatus.current.date), priceStatus.current.itemsCount)
         : special.length > 0 ? ru.supplierPrice.undated(special.length) : ru.supplierPrice.noPriceList}</p>
-      <button className="inventory-drop" data-dragging={dragging} onClick={()=>fileInput.current?.click()}
-        onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)}
-        onDrop={e=>{e.preventDefault();setDragging(false);chooseFile(e.dataTransfer.files[0])}}>{ru.supplierPrice.drop}</button>
       {report&&<Button ghost onClick={()=>setShowReport(true)}>{ru.supplierPrice.report}</Button>}
     </div>}
     {stockTab&&<div className="inventory-controls">
@@ -144,13 +155,11 @@ export function Inventory({target,onAddToOrder}:{target?:SearchHit;onAddToOrder?
       {loading?<div className="empty-state" aria-busy="true">Загрузка товаров…</div>
         :!data.length?<div className="empty-state">{query?'Ничего не найдено':'Товаров пока нет.'}</div>
         :virtual?<div style={{height:rows.getTotalSize(),position:'relative'}}>{rows.getVirtualItems().map(row=>
-          <div key={data[row.index].id} style={{position:'absolute',width:'100%',top:row.start}}>{render(data[row.index],row.index)}</div>)}</div>
+          <div key={data[row.index].id} data-index={row.index} ref={rows.measureElement} className="inventory-virtual-row"
+            style={{position:'absolute',width:'100%',top:row.start}}>{render(data[row.index],row.index)}</div>)}</div>
         :data.map(render)}
-    </div>:<SupplierCatalog items={special} query={query} onQuery={setQuery} loading={loading} onAdd={onAddToOrder} onCartSaved={()=>refresh(n=>n+1)}/>}
-    {!stockTab&&<SupplierBatches dataRevision={revision} onChanged={()=>refresh(n=>n+1)}/>}
-    {!stockTab&&purchases.length>0&&<details className="inventory-purchases"><summary>Что нужно заказать · {purchases.filter(item=>item.status==='needed').length}</summary>
-      {purchases.map(item=><div className="inventory-controls" key={item.id}><span>Заказ №{item.orderId} · {item.name} × {item.quantity}</span>
-        <PurchaseSelect label={'Статус закупки: '+item.name} status={item.status} onChange={status=>void act(()=>inventory.purchaseStatus(item.id,status))}/></div>)}</details>}
+    </div>:<SupplierCatalog items={special} query={query} onQuery={setQuery} loading={loading}/>}
+    {cartOpen&&<SupplierBatches onClose={()=>setCartOpen(false)} onChanged={()=>refresh(n=>n+1)}/>}
     {editor!==undefined&&<StockEditor kind="stock" item={editor??undefined} defaultThreshold={threshold} onClose={()=>setEditor(undefined)}
       onSaved={()=>{setEditor(undefined);refresh(n=>n+1)}}/>}
     {deleting&&<Modal open title="Удалить товар?" className="inventory-modal" onChange={open=>{if(!open)setDeleting(undefined)}}>

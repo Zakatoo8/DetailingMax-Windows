@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Field } from '../../components/ui'
+import { ArrowDownLeft, ArrowUpRight, CarFront, ChevronDown, ClipboardList, CreditCard, Receipt, Wallet } from 'lucide-react'
+import { Field } from '../../components/ui'
+import { ru } from '../../i18n/ru'
 import { orders, type OrderSummary } from '../../db/orders'
 import { formatMoney } from '../../lib/money'
 import { invoke } from '../../lib/track'
@@ -56,25 +58,32 @@ export function Statistics() {
     return {...batch, remaining:total===null?null:Math.max(0,total-batch.paid)}
   }).filter(batch=>batch.remaining===null||batch.remaining>0)
   const knownDebt = debts.reduce((total,batch)=>total+(batch.remaining??0),0)
+  const copy = ru.statistics
   const cards = [
-    ['vehicles','Автомобили',String(vehicles.size)],
-    ['orders','Заказы',String(summary?.orders.length??0)],
-    ['turnover','Сумма заказов',amount(turnover)],
-    ['average','Средний чек',amount(summary?.orders.length?Math.round(turnover/summary.orders.length):0)],
-    ['income','Поступило от клиентов',amount(sum(payments))],
-    ['outgoing','Оплачено поставщику',amount(sum(outgoing))],
-    ['debts','Долг поставщику на сегодня',amount(knownDebt)+(debts.some(b=>b.remaining===null)?' + неизвестная сумма':'')],
+    {key:'vehicles', label:copy.vehicles, value:String(vehicles.size), Icon:CarFront, hasRows:vehicles.size>0},
+    {key:'orders', label:copy.orders, value:String(summary?.orders.length??0), Icon:ClipboardList, hasRows:!!summary?.orders.length},
+    {key:'turnover', label:copy.turnover, value:amount(turnover), Icon:Receipt, hasRows:!!summary?.orders.length},
+    {key:'average', label:copy.average, value:amount(summary?.orders.length?Math.round(turnover/summary.orders.length):0), Icon:CreditCard, hasRows:!!summary?.orders.length},
+    {key:'income', label:copy.income, value:amount(sum(payments)), Icon:ArrowDownLeft, hasRows:payments.length>0},
+    {key:'outgoing', label:copy.outgoing, value:amount(sum(outgoing)), Icon:ArrowUpRight, hasRows:outgoing.length>0},
+    {key:'debts', label:copy.debts, value:amount(knownDebt)+(debts.some(b=>b.remaining===null)?copy.partialDebt:''), Icon:Wallet, hasRows:debts.length>0},
   ]
-  return <section className="inventory-form statistics-panel">
-    <div className="inventory-controls">
+  const selectedCard = cards.find(card=>card.key===selected)
+  return <section className="statistics-panel">
+    <div className="statistics-dates">
       <Field label="С даты" type="date" value={from} onChange={event=>setFrom(event.target.value)} />
       <Field label="По дату" type="date" value={to} onChange={event=>setTo(event.target.value)} />
     </div>
     {error&&<p role="alert" className="order-error">{error}</p>}
     {!summary&&!error&&<p role="status">Загружаем статистику…</p>}
     {summary&&<>
-      <div className="statistics-cards">{cards.map(([key,label,value])=><Button key={key} ghost aria-pressed={selected===key}
-        onClick={()=>setSelected(current=>current===key?'':key)}><small>{label}</small><strong>{value}</strong></Button>)}</div>
+      <div className="statistics-cards">{cards.map(({key,label,value,Icon})=><button type="button" key={key} aria-expanded={selected===key}
+        onClick={()=>setSelected(current=>current===key?'':key)}>
+        <Icon size={16} strokeWidth={1.5}/><small>{label}</small><ChevronDown className="statistics-chevron" size={14} strokeWidth={1.5}/>
+        <strong>{value}</strong>
+      </button>)}</div>
+      {selectedCard && <div className="statistics-breakdown">
+      {!selectedCard.hasRows ? <p>{copy.empty}</p> : <>
       {selected==='vehicles'&&<ul>{[...vehicles.values()].map(row=><li key={row.vehicleId}>{row.brand} {row.model} · {row.plate}</li>)}</ul>}
       {['orders','turnover','average'].includes(selected)&&<ul>{summary.orders.map(row=><li key={row.id}>№{row.id} · {date(row.receivedAt)} · {row.brand} {row.model} · {amount(row.total)}</li>)}</ul>}
       {selected==='income'&&<p>Картой {amount(sum(payments.filter(p=>p.method==='card')))} · Наличными {amount(sum(payments.filter(p=>p.method==='cash')))}</p>}
@@ -82,6 +91,8 @@ export function Statistics() {
         №{row.targetId} · {date(row.paidAt)} · {amount(row.amount)}{row.method==='cash'?' · Наличными':row.method==='card'?' · Картой':''}
       </li>)}</ul>}
       {selected==='debts'&&<ul>{debts.map(row=><li key={row.id}>Закупка №{row.id} · {row.remaining===null?'Сумма неизвестна':amount(row.remaining)}</li>)}</ul>}
+      </>}
+      </div>}
     </>}
   </section>
 }

@@ -4,7 +4,7 @@ use serde::Deserialize;
 const INITIAL_SCHEMA: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const DOMAIN_SCHEMA: &str = include_str!("migrations/002_domain.sql");
 const CATALOG: &str = include_str!("../../src/lib/vehicle-catalog.json");
-pub(crate) const LATEST: u32 = 13;
+pub(crate) const LATEST: u32 = 14;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -63,6 +63,7 @@ fn migrate_to(db: &mut Connection, target: u32) -> Result<(), MigrationError> {
             11 => tx.execute_batch(include_str!("migrations/011_legacy_supplier_history.sql"))?,
             12 => tx.execute_batch(include_str!("migrations/012_supplier_links.sql"))?,
             13 => tx.execute_batch(include_str!("migrations/013_payments.sql"))?,
+            14 => tx.execute_batch(include_str!("migrations/014_supplier_cart.sql"))?,
             _ => unreachable!(),
         }
         tx.pragma_update(None, "user_version", next)?;

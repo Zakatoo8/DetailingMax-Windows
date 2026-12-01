@@ -57,7 +57,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
   }, [newId])
   const visible = useMemo(() => filterOrders(entries ?? [], status, query), [entries, status, query])
   const virtual = view === 'list' && visible.length > 100
-  const rows = useVirtualizer({ count: visible.length, getScrollElement: () => scroller.current, estimateSize: () => 74, overscan: 7, enabled: virtual })
+  const rows = useVirtualizer({ count: visible.length, getScrollElement: () => scroller.current, estimateSize: () => 64, gap:10, overscan: 7, enabled: virtual })
   function changeStatus(value: string) {
     if (!preferencesReady) return
     const next = keys[statusLabels.indexOf(value)]
@@ -82,7 +82,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
     return <>
       <div className="car-card-top"><OrderPlate value={order.plate} /><Badge index={badge[order.status]} /></div>
       <div className="car-identity"><strong>{order.brand} {order.model}</strong><small>{generationText(order)}</small></div>
-      <div className="car-card-bottom"><span><span className="car-number">№{order.id}</span> · {order.name}</span><b>{formatMoney(order.total)}</b></div>
+      <div className="car-card-bottom"><span><span className="car-number">№{order.id}</span> · <span className="car-customer">{order.name}</span></span><b>{formatMoney(order.total)}</b></div>
     </>
   }
   return <div className="cars-page">
@@ -101,7 +101,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
           {rows.getVirtualItems().map(row => {
             const order = visible[row.index]
             return <button key={order.id} type="button" className="car-card" data-new={highlight && newId === order.id}
-              style={{ position:'absolute', top: row.start, height:64, width:'100%' }}
+              data-index={row.index} ref={rows.measureElement} style={{ position:'absolute', top: row.start, width:'100%' }}
               onClick={() => setSelected(order)}>{content(order)}</button>
           })}
         </div> : <div key={view} data-view-switch={viewChanged} className={'cars-grid ' + view}>

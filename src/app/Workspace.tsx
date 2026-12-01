@@ -7,7 +7,7 @@ import { getSetting } from '../db/settings'
 import type { SearchHit } from '../db/preferences'
 import type { Section, SettingsProps } from '../features/settings/Settings'
 import type { ClientPrefill } from '../features/clients/Clients'
-import type { Choice } from '../features/orders/order-draft'
+import type { OrderDraft } from '../features/orders/NewOrder'
 import '../features/inventory/inventory.css'
 import { Cars } from '../features/cars/Cars'
 import '../features/orders/order.css'
@@ -35,7 +35,7 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
   const [searchError,setSearchError] = useState('')
   const [detail, setDetail] = useState<OrderSummary>()
   const [prefill, setPrefill] = useState<ClientPrefill>()
-  const [initialItem, setInitialItem] = useState<Choice>()
+  const [orderDrafts, setOrderDrafts] = useState<Record<string, OrderDraft | undefined>>({})
   const [revision, setRevision] = useState(0)
   const [newId, setNewId] = useState<number | null>(null)
   const [notice, setNotice] = useState(0)
@@ -45,6 +45,12 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
     return () => clearTimeout(timeout)
   }, [notice])
   const { active, orderOpen, select, changeOrder } = useNavigation()
+  const draftKey = prefill ? String(prefill.client.id) : 'default'
+  function closeOrder(draft?: OrderDraft) {
+    setOrderDrafts(previous => ({ ...previous, [draftKey]: draft }))
+    setPrefill(undefined)
+    changeOrder(false)
+  }
   const finish = useCallback(() => {
     void getSetting('startup_tab').then(tab=>{if(tabs.includes(tab as Tab))select(tab as Tab)},()=>{}).finally(()=>setWelcoming(false))
   }, [select])
@@ -70,24 +76,18 @@ export function Workspace({onToggleTheme,...settings}:SettingsProps&{onToggleThe
       transition={{ duration: reduced ? .15 : .9 }}>
       <main className="screen workspace">
         <div hidden={active !== 'cars'} className="h-full workspace-panel"><Cars revision={revision} newId={newId} /></div>
-        {active === 'goods' && <div className='workspace-panel'><Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined}
-          onAddToOrder={item => {
-            setInitialItem({ source: 'special', id: item.id, name: item.name, defaultPrice: item.price })
-            changeOrder(true)
-          }} /></Suspense></div>}
+        {active === 'goods' && <div className='workspace-panel'><Suspense fallback={null}><Inventory target={searchTarget?.kind==='stock'||searchTarget?.kind==='special'?searchTarget:undefined} /></Suspense></div>}
         {active === 'settings' && <div className='workspace-panel'><Suspense fallback={null}><Settings key={settingsVisit} {...settings} onDiagnostics={()=>setDiagnosticsOpen(true)} target={section} onTargetHandled={() => setSection(undefined)} /></Suspense></div>}
         {active === 'calendar' && <div className='workspace-panel'><Suspense fallback={null}><Calendar onOrder={setDetail} /></Suspense></div>}
         {active === 'clients' && <div className='workspace-panel'><Suspense fallback={null}><Clients targetId={searchTarget?.kind==='client'?searchTarget.id:undefined} onTargetHandled={()=>setSearchTarget(undefined)} revision={revision} onOrder={setDetail}
           onNew={draft=>{setPrefill(draft);changeOrder(true)}} /></Suspense></div>}
       </main>
       <Dock active={active} onChange={tab => { setSection(undefined); if (tab === 'settings') setSettingsVisit(value => value + 1); select(tab) }} onAdd={() => changeOrder(true)} animated />
-      {orderOpen && <Suspense fallback={null}><NewOrder prefill={prefill} initialItem={initialItem}
-        onServices={() => { setPrefill(undefined);setInitialItem(undefined);changeOrder(false);setSection('services');select('settings') }}
-        onClose={() => {setPrefill(undefined);setInitialItem(undefined);changeOrder(false)}} onCreated={id => {
-        setPrefill(undefined)
-        setInitialItem(undefined)
+      {orderOpen && <Suspense fallback={null}><NewOrder prefill={prefill} savedDraft={orderDrafts[draftKey]}
+        onServices={draft => { closeOrder(draft);setSection('services');select('settings') }}
+        onClose={closeOrder} onCreated={id => {
+        closeOrder()
         setNewId(id)
-        changeOrder(false)
         select('cars')
         setRevision(previous => previous + 1)
         setNotice(Date.now())

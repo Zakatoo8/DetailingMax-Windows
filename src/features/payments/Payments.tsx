@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Field } from '../../components/ui'
+import { Dropdown } from '../../components/ui/Dropdown'
+import { ChevronDown, Wallet } from 'lucide-react'
+import { ru } from '../../i18n/ru'
 import { formatMoney, parseMoney } from '../../lib/money'
 import { invoke } from '../../lib/track'
 
 type Kind = 'customer' | 'supplier'
 interface Payment { id: number; amount: number; method: 'cash' | 'card' | 'supplier'; paidAt: string }
+const copy = ru.payments
 
 export function Payments({ kind, id, total }: { kind: Kind; id: number; total: number | null }) {
   const [items, setItems] = useState<Payment[]>()
@@ -17,7 +21,7 @@ export function Payments({ kind, id, total }: { kind: Kind; id: number; total: n
   const remaining = total===null ? null : Math.max(0,total-paid)
   useEffect(()=>{
     let live=true
-    void invoke<Payment[]>('list_payments',{kind,id}).then(result=>{if(live)setItems(result)},()=>{if(live)setError('Не удалось загрузить оплаты.')})
+    void invoke<Payment[]>('list_payments',{kind,id}).then(result=>{if(live)setItems(result)},()=>{if(live)setError(copy.loadError)})
     return ()=>{live=false}
   },[kind,id])
   async function save() {
@@ -29,22 +33,29 @@ export function Payments({ kind, id, total }: { kind: Kind; id: number; total: n
       await invoke('record_payment',{kind,id,amount:cents,method:kind==='customer'?method:'supplier'})
       setAmount('')
       setItems(await invoke<Payment[]>('list_payments',{kind,id}))
-    } catch(cause) { setError(typeof cause==='string'?cause:'Не удалось записать оплату.') }
+    } catch(cause) { setError(typeof cause==='string'?cause:copy.saveError) }
     finally {busy.current=false;setSaving(false)}
   }
   const cents = parseMoney(amount)
-  return <details className="inventory-purchases">
-    <summary>Оплата{items ? ' · '+formatMoney(paid) : ''}</summary>
-    {items&&<p>К оплате: {remaining===null?'Сумма неизвестна':formatMoney(remaining)}</p>}
-    {items?.map(item=><p key={item.id}>{new Date(item.paidAt).toLocaleString('ru-RU')} · {formatMoney(item.amount)}
-      {kind==='customer'?' · '+(item.method==='card'?'Картой':'Наличными'):''}</p>)}
-    {items&&remaining!==null&&remaining>0&&<div className="inventory-controls">
-      {kind==='customer'&&<select aria-label="Способ оплаты" value={method} onChange={event=>setMethod(event.target.value==='cash'?'cash':'card')}>
-        <option value="card">Картой</option><option value="cash">Наличными</option>
-      </select>}
-      <Field label="Сумма оплаты, ₽" inputMode="decimal" value={amount} onChange={event=>setAmount(event.target.value)}/>
-      <Button ghost disabled={saving||cents===null||cents<=0||cents>remaining} onClick={()=>void save()}>Записать оплату</Button>
-    </div>}
-    {error&&<p role="alert" className="order-error">{error}</p>}
+  return <details className="payment-panel">
+    <summary><Wallet size={17} strokeWidth={1.5}/><strong>{copy.title}</strong>
+      {items && <span>{formatMoney(paid)}</span>}<ChevronDown className="payment-chevron" size={16} strokeWidth={1.5}/>
+    </summary>
+    <div className="payment-body">
+      {items && <div className="payment-balance"><span>{copy.remaining}</span><strong>{remaining===null?copy.unknown:formatMoney(remaining)}</strong></div>}
+      {!!items?.length && <ul className="payment-entries">{items.map(item => <li key={item.id}>
+        <span>{new Date(item.paidAt).toLocaleString('ru-RU')}{kind==='customer' && item.method!=='supplier' ? ' · '+copy[item.method] : ''}</span>
+        <strong>{formatMoney(item.amount)}</strong>
+      </li>)}</ul>}
+      {items&&remaining!==null&&remaining>0&&<div className="payment-form">
+        {kind==='customer'&&<div className="payment-method"><span>{copy.method}</span>
+          <Dropdown label={copy.method} value={method} disabled={saving} onChange={value=>setMethod(value==='cash'?'cash':'card')}
+            options={[{value:'card',label:copy.card},{value:'cash',label:copy.cash}]}/>
+        </div>}
+        <Field label={copy.amount} inputMode="decimal" value={amount} disabled={saving} onChange={event=>setAmount(event.target.value)}/>
+        <Button ghost disabled={saving||cents===null||cents<=0||cents>remaining} onClick={()=>void save()}>{copy.save}</Button>
+      </div>}
+      {error&&<p role="alert" className="order-error">{error}</p>}
+    </div>
   </details>
 }

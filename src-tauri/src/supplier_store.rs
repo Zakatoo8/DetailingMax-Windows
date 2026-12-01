@@ -587,7 +587,8 @@ mod batch_price_history_tests {
             VALUES(1,'used',0,1),(2,'old',0,0),(3,'new',0,0),(4,'newer',0,0),(5,'active',1,0);
             INSERT INTO special_order_products(id,price_list_id,name,name_key,cost) VALUES(1,1,'Товар','товар',100);
             INSERT INTO supplier_batches(status) VALUES('ordered');
-            INSERT INTO supplier_batch_items VALUES(1,-1,0,1,'Товар',2,100);").unwrap();
+            INSERT INTO supplier_batch_items(batch_id,source_id,source_order_id,supplier_product_id,name,quantity,cost)
+              VALUES(1,-1,0,1,'Товар',2,100);").unwrap();
         let tx = db.transaction().unwrap();
         prune(&tx).unwrap();
         tx.commit().unwrap();

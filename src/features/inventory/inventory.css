@@ -1,6 +1,8 @@
 .inventory-page {height:100%;display:flex;flex-direction:column;min-height:0;gap:10px}
 .inventory-page .cars-header h2 {margin-right:auto;font-weight:800;font-size:20px}
-.inventory-scroll {flex:1;min-height:0;overflow:auto;}
+.inventory-scroll {flex:1;min-height:0;overflow:auto;padding:3px;}
+.inventory-virtual-row {display:flow-root}
+.inventory-row strong {overflow-wrap:anywhere}
 .inventory-controls {display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:5px 0}
 .inventory-controls .cars-search {margin:0}
 .inventory-controls input:not(.cars-search) {background:var(--s);border:1px solid var(--b);border-radius:10px;padding:6px 8px;color:var(--t)}
@@ -11,8 +13,7 @@
 .inventory-row small {display:block;color:var(--muted-ink);font-size:11px;font-weight:500}
 .inventory-end,.inventory-quantity {display:flex;align-items:center;gap:8px}
 .inventory-quantity button,.inventory-end button {border:1px solid var(--b);border-radius:6px;padding:0 6px}
-.inventory-drop {border:1px dashed var(--b);border-radius:12px;padding:12px;color:var(--muted-ink);text-align:center}
-.inventory-drop:hover,.inventory-drop[data-dragging=true] {border-color:var(--a);color:var(--t)}
+.inventory-page[data-dragging=true] .inventory-primary {outline:2px solid var(--a);outline-offset:3px}
 .inventory-modal {max-width:480px}
 .inventory-form {display:grid;gap:10px}
 .inventory-form textarea {width:100%;min-height:60px;}
@@ -48,14 +49,13 @@
 .supplier-menu .btn {position:absolute;right:0;top:calc(100% + 6px);white-space:nowrap;background:var(--s);z-index:2}
 .supplier-toolbar {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .supplier-toolbar p {margin:0;margin-inline-end:auto;font-size:13px}
-.supplier-toolbar .inventory-drop {font-size:12px;padding:7px 10px}
 .supplier-search {margin:0}
 .supplier-search input {width:min(340px,100%)}
 .supplier-chips {display:flex;flex-wrap:wrap;gap:7px;padding:2px 1px 6px}
 .supplier-chips button {display:inline-flex;align-items:center;gap:7px;flex:none;white-space:nowrap;padding:6px 10px;border:1px solid var(--b);border-radius:20px;background:var(--s);font-size:12px;font-weight:650}
 .supplier-chips button[aria-pressed=true] {background:var(--t);color:var(--bg)}
 .supplier-chips small {opacity:.65;font-variant-numeric:tabular-nums}
-.supplier-list {padding:1px 4px 1px 1px}
+.supplier-list {padding:3px 4px}
 .supplier-list-row {padding-bottom:6px}
 .supplier-catalog-heading {padding:8px 2px 3px;color:var(--m);font-size:12px;overflow-wrap:anywhere}
 .supplier-catalog-heading strong {font-weight:700}
@@ -87,7 +87,71 @@
 .inventory-mapping>div {display:grid;gap:5px;font-size:12px;color:var(--muted-ink)}
 .inventory-preview {overflow:auto;font-size:12px;max-height:250px}
 .inventory-preview th,.inventory-preview td {padding:6px;border:1px solid var(--b);text-align:left}
-.inventory-purchases {max-height:150px;overflow:auto;font-size:13px;border-top:1px solid var(--b);padding-top:10px}
-
 .supplier-item-name { min-width:0;text-align:left;overflow-wrap:anywhere; }
 .supplier-item-name[data-link=true]:hover { color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px; }
+.supplier-retail {border-radius:8px;padding:4px 7px;background:var(--bg);border:1px solid var(--b)}
+.supplier-retail:hover {border-color:var(--a)}
+
+.supplier-cart-trigger,.supplier-cart-footer .btn {display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.modal.supplier-cart {width:min(1060px,calc(100vw - 32px));display:flex;flex-direction:column;overflow:hidden}
+.supplier-cart-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.supplier-cart-scroll {overflow:auto;min-height:0;padding:3px}
+.supplier-table {width:100%;border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+.supplier-table :is(th,td) {padding:9px 10px;border-bottom:1px solid var(--b);vertical-align:middle}
+.supplier-table thead th {position:sticky;top:0;background:var(--s);color:var(--muted-ink);text-align:left;font-size:11px;font-weight:700;z-index:1}
+.supplier-table th:first-child {border-top-left-radius:9px}
+.supplier-table th:last-child {border-top-right-radius:9px}
+.supplier-table :is(th,td):nth-child(n+3) {text-align:right;white-space:nowrap}
+.supplier-table tbody th {width:100%;text-align:left;overflow-wrap:anywhere}
+.supplier-table tbody tr:hover {background:var(--s)}
+.supplier-table small {display:block;color:var(--accent-ink);font-weight:600;margin-top:3px}
+.supplier-cart-quantity {display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.supplier-cart-quantity span {min-width:2ch;text-align:center}
+.supplier-cart-quantity button {display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--b);border-radius:7px;background:var(--bg)}
+.supplier-cart-quantity button:hover {border-color:var(--a)}
+.supplier-cart-footer {border-top:1px solid var(--b);padding-top:12px;margin-top:9px}
+.supplier-cart-footer dl {display:grid;grid-template-columns:repeat(2,minmax(60px,.65fr)) repeat(2,minmax(110px,1fr));gap:7px;margin:0 0 12px}
+.supplier-cart-footer dl > div {background:var(--s);border-radius:12px;padding:8px 12px;min-width:0}
+.supplier-cart-footer dt {font-size:12px;color:var(--muted-ink)}
+.supplier-cart-footer dd {font-size:19px;font-weight:800;line-height:1.35;overflow-wrap:anywhere}
+.supplier-cart-footer .supplier-payable {background:color-mix(in srgb,var(--a) 13%,var(--s));color:var(--accent-ink)}
+.supplier-cart-notice {font-size:13px;color:var(--ok-ink);margin:7px 2px 0}
+.supplier-actions .supplier-cart-notice {margin:0 auto 0 0}
+.supplier-cart :is(.order-error,.supplier-cart-notice) {flex:none}
+.supplier-cart button:disabled,.payment-panel button:disabled {opacity:.45;cursor:default}
+.supplier-history {border:1px solid var(--b);border-radius:14px;margin-bottom:8px;padding:0 12px}
+.supplier-history summary {display:grid;align-items:center;grid-template-columns:60px minmax(75px,1fr) minmax(75px,1fr) auto;gap:10px;cursor:pointer;padding:12px 2px;font-size:13px;list-style:none}
+.supplier-history summary :is(time,span) {color:var(--muted-ink)}
+.supplier-history summary:hover strong {color:var(--accent-ink)}
+.supplier-history[open] > summary {border-bottom:1px solid var(--b);margin-bottom:8px}
+.supplier-history-actions {display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+.supplier-history-actions .btn {padding:6px 10px;font-size:12px}
+.supplier-legacy {margin-top:13px}
+.supplier-legacy h3 {font-size:12px;color:var(--muted-ink);margin:0 0 7px}
+.supplier-history-line {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-top:1px solid var(--b);font-size:13px}
+.supplier-history-line strong {overflow-wrap:anywhere}
+.supplier-history-line small {display:block;color:var(--muted-ink)}
+.supplier-history-line .ui-select {flex:none}
+
+.payment-panel {border:1px solid var(--b);border-radius:14px;background:var(--s);margin:8px 0 10px;font-size:13px}
+.payment-panel > summary {display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:10px 12px}
+.payment-panel > summary > span {margin-inline-start:auto;font-weight:700}
+.payment-panel > summary > svg {color:var(--accent-ink);flex:none}
+.payment-chevron {margin-inline-start:auto;transition:transform .28s var(--ease)}
+.payment-panel > summary > span + .payment-chevron {margin-inline-start:0}
+.payment-panel[open] .payment-chevron {transform:rotate(180deg)}
+.payment-body {display:grid;gap:8px;padding:0 12px 12px}
+.payment-balance,.payment-entries li {display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--b);padding-top:7px;color:var(--muted-ink)}
+.payment-balance strong,.payment-entries strong {color:var(--t);white-space:nowrap}
+.payment-entries {display:grid;gap:5px;font-size:12px}
+.payment-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
+.payment-panel .payment-form .field {margin:0;padding:5px 9px;background:var(--bg)}
+.payment-form .field input {font-size:14px;padding-block:2px}
+.payment-method {display:grid;gap:3px;font-size:11px;color:var(--muted-ink)}
+.payment-method .ui-select {width:100%;min-height:32px;background:var(--bg);padding-block:4px}
+.payment-form > .btn {grid-column:1/-1;justify-self:start;padding:6px 11px;font-size:12px;background:var(--bg)}
+@media(max-width:620px) {
+  .supplier-table-wrap {overflow:auto}
+  .supplier-table {min-width:490px}
+  .supplier-cart-footer dl {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

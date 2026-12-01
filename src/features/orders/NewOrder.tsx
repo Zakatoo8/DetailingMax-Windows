@@ -20,20 +20,21 @@ import { useCatalogOptions, useOrderChoices } from './use-order-catalog'
 
 const copy = ru.newOrder
 const initial: OrderFields = { name: '', phone: '', brandId: '', modelId: '', generationId: '', plate: '' }
+export type OrderDraft = { fields: OrderFields; items: Line[] }
 
 function orderLine(choice: Choice): Line {
-  return { ...choice, quantity: 1, completed: false,
+  return { ...choice, originalName: choice.name, quantity: 1, completed: false,
     priceText: choice.source === 'custom' || choice.defaultPrice === null ? '' : formatMoneyNumber(choice.defaultPrice) }
 }
 
-export default function NewOrder({ onClose, onCreated, onServices, prefill, initialItem }: {
-  onClose: () => void; onCreated: (id: number) => void; onServices: () => void
-  prefill?: ClientPrefill; initialItem?: Choice
+export default function NewOrder({ onClose, onCreated, onServices, prefill, savedDraft }: {
+  onClose: (draft?: OrderDraft) => void; onCreated: (id: number) => void; onServices: (draft: OrderDraft) => void
+  prefill?: ClientPrefill; savedDraft?: OrderDraft
 }) {
-  const { register, control, setValue, resetField, handleSubmit, formState } = useForm<OrderFields>({
-    resolver: zodResolver(orderFields), defaultValues: prefill ? {...initial,name:prefill.client.name,phone:formatPhone(prefill.client.phone)} : initial, mode: 'onSubmit', reValidateMode: 'onChange', shouldFocusError: false,
+  const { register, control, setValue, resetField, handleSubmit, getValues, formState } = useForm<OrderFields>({
+    resolver: zodResolver(orderFields), defaultValues: savedDraft?.fields ?? (prefill ? {...initial,name:prefill.client.name,phone:formatPhone(prefill.client.phone)} : initial), mode: 'onSubmit', reValidateMode: 'onChange', shouldFocusError: false,
   })
-  const { isSubmitting, isDirty } = formState
+  const { isSubmitting } = formState
   const [attempted,setAttempted] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const draft = useWatch({ control })
@@ -43,13 +44,11 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, init
   const models = useCatalogOptions(brandId)
   const generations = useCatalogOptions(modelId)
   const { choices, loadingChoices, catalogError } = useOrderChoices()
-  const [items, setItems] = useState<Line[]>(() => initialItem ? [orderLine(initialItem)] : [])
+  const [items, setItems] = useState<Line[]>(savedDraft?.items ?? [])
   const [client, setClient] = useState<Client | null>(null)
   const [dismissedPhone, setDismissedPhone] = useState<string>()
   const [lookupError, setLookupError] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [servicesExit, setServicesExit] = useState(false)
-  const [confirmClose, setConfirmClose] = useState(false)
   const busy = useRef(false)
   const phone = draft.phone && isValidPhone(draft.phone) ? normalizePhone(draft.phone) : ''
   useEffect(() => {
@@ -111,9 +110,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, init
 
   function requestClose() {
     if (busy.current || isSubmitting) return
-    setServicesExit(false)
-    if (isDirty || items.length) setConfirmClose(true)
-    else onClose()
+    onClose({ fields: getValues(), items })
   }
 
   const submit = handleSubmit(async values => {
@@ -128,7 +125,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, init
         generationId: values.generationId,
         items: items.map(line => ({
           source: line.source, id: line.id, quantity: line.quantity,
-          name: line.source === 'custom' ? line.name : undefined,
+          name: line.source === 'custom' || line.name !== line.originalName ? line.name : undefined,
           price: parseMoney(line.priceText)!, completed: line.completed,
         })),
       })
@@ -142,8 +139,9 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, init
 
   return <>
     <Modal open onChange={open => { if (!open) requestClose() }} title={ru.add} className="new-order-modal"
+      closeHint={copy.closeHint} onCloseContextMenu={() => { if (!busy.current && !isSubmitting) onClose() }}
       onEscapeKeyDown={event => {
-        if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"]')) event.preventDefault()
+        if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"], input.order-line-name')) event.preventDefault()
       }}>
       <form ref={form} className="new-order-form" onSubmit={event=>{track('create_order_submit');void submit(event)}} noValidate>
         <fieldset className="order-columns" disabled={isSubmitting}>
@@ -202,8 +200,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, init
               remove={line => setItems(previous => previous.filter(item => !sameChoice(line, item)))} />
             {!loadingChoices && !catalogError && !choices.some(choice => choice.source === 'service') &&
               <div className="order-muted">{copy.configureServices} <Button ghost onClick={() => {
-                if (isDirty || items.length) { setServicesExit(true); setConfirmClose(true) }
-                else onServices()
+                onServices({ fields: getValues(), items })
               }}>{copy.openServices}</Button></div>}
             {summary.length>0 && <p className="order-error order-summary" role="alert">{summary.join(' ')}</p>}
             {saveError && <p className="order-error" role="alert">{saveError}</p>}
@@ -215,13 +212,6 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, init
         </fieldset>
       </form>
     </Modal>
-    {confirmClose && <Modal open onChange={open => { if (!open) setConfirmClose(false) }} title={copy.discardTitle} className="order-confirm">
-      <p>{copy.discardText}</p>
-      <div className="order-actions">
-        <Button ghost onClick={() => setConfirmClose(false)}>{copy.continueEditing}</Button>
-        <Button onClick={servicesExit ? onServices : onClose}>{copy.discard}</Button>
-      </div>
-    </Modal>}
   </>
 }
 

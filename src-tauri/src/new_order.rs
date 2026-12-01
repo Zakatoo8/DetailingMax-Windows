@@ -222,6 +222,13 @@ pub(crate) fn insert_line(
         .ok_or(SaveError::Invalid(
             "Одна из позиций больше недоступна. Откройте заказ заново.",
         ))?;
+    let name = match line.name.as_deref().map(str::trim) {
+        Some(renamed) if renamed.is_empty() || renamed.chars().count() > 160 => {
+            return Err(SaveError::Invalid("Введите название позиции, до 160 символов."));
+        }
+        Some(renamed) => renamed,
+        None => &name,
+    };
     if let Some(id) = product_id {
         tx.execute(
             "UPDATE products SET stock=stock-?1 WHERE id=?2",

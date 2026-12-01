@@ -35,10 +35,12 @@ export const Field = forwardRef<HTMLInputElement, ComponentProps<'input'> & { la
     return <label className="field"><span>{label}</span><input {...props} ref={ref} /></label>
   },
 )
-export function Modal({ open, onChange, title, children, className, onEscapeKeyDown }: {
+export function Modal({ open, onChange, title, children, className, onEscapeKeyDown, closeHint, onCloseContextMenu }: {
   open: boolean, onChange: (open: boolean) => void, title: string, children: ReactNode
   className?: string
   onEscapeKeyDown?: ComponentProps<typeof Dialog.Content>['onEscapeKeyDown']
+  closeHint?: string
+  onCloseContextMenu?: () => void
 }) {
   useEffect(() => {
     if (!open) return
@@ -52,7 +54,10 @@ export function Modal({ open, onChange, title, children, className, onEscapeKeyD
         if (event.target instanceof Element && event.target.closest('.titlebar, .ui-select-menu')) event.preventDefault()
       }}>
       <Dialog.Title>{title}</Dialog.Title>
-      <Dialog.Close className="close" aria-label={ru.close}><X size={18} strokeWidth={1.5} /></Dialog.Close>
+      <Dialog.Close className="close" aria-label={ru.close} title={closeHint} onContextMenu={onCloseContextMenu ? event => {
+        event.preventDefault()
+        onCloseContextMenu()
+      } : undefined}><X size={18} strokeWidth={1.5} /></Dialog.Close>
       {children}
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>
