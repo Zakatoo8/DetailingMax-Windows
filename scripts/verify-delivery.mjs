@@ -94,6 +94,15 @@ try {
   await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
   await evaluate("document.querySelector('#user-name')?.form?.requestSubmit()")
   await until("document.querySelectorAll('.car-card').length === 2")
+  assert.equal(await evaluate("document.querySelector('.order-registration-region').textContent"),'77')
+  assert.ok(await evaluate("!document.querySelector('.order-registration-country')"))
+  await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Список').click()")
+  await until("!!document.querySelector('.cars-grid.list')")
+  if (!(await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"))) {
+    assert.ok(await evaluate("parseFloat(getComputedStyle(document.querySelector('.cars-grid.list')).animationDuration)")>=.2)
+  }
+  await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Карточки').click()")
+  await until("!!document.querySelector('.cars-grid.cards')")
   await evaluate("document.querySelector('.car-card').click()")
   await evaluate("document.querySelector('#user-name')?.form?.requestSubmit()")
   await until("document.querySelectorAll('.order-item').length === 50")
@@ -156,6 +165,18 @@ try {
   await until("document.querySelector('.statistics-panel')?.textContent.includes('Наличными')")
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Внешний вид').click()")
   await until("!!document.querySelector('[role=switch]')")
+  async function checkMenu(reduced) {
+    await evaluate("document.querySelector('[role=combobox]').focus()")
+    await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+    await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+    await until("!!document.querySelector('.ui-select-menu[data-state=open]')")
+    const duration=await evaluate("parseFloat(getComputedStyle(document.querySelector('.ui-select-menu')).animationDuration)")
+    assert.ok(reduced ? duration < .001 : duration >= .15)
+    await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
+    await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
+    await until("!document.querySelector('.ui-select-menu')")
+  }
+  await checkMenu(await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"))
   const panelAnimation = "parseFloat(getComputedStyle(document.querySelector('.workspace-panel:not([hidden])')).animationDuration)"
   if (!(await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"))) {
     assert.ok(await evaluate(panelAnimation) >= .2)
@@ -166,6 +187,12 @@ try {
   await until("(async()=>await window.__TAURI_INTERNALS__.invoke('get_setting',{key:'reduced_motion'})==='1')()")
   const reducedSettings=await invoke('get_setting',{key:'reduced_motion'})
   assert.equal(reducedSettings,'1')
+  await checkMenu(true)
+  await evaluate("document.querySelector('button[aria-label=Авто]').click()")
+  await until("!!document.querySelector('.workspace-panel:not([hidden]) .cars-grid')")
+  await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Список').click()")
+  await until("!!document.querySelector('.cars-grid.list')")
+  assert.ok(await evaluate("parseFloat(getComputedStyle(document.querySelector('.cars-grid.list')).animationDuration)")<.001)
   console.log('E2E passed: XLSX links, cart, supplier payment, duplicate receipt prevention, stock, customer card/cash, statistics, 50-line order, both themes, hover controls and calendar.')
 } finally {
   socket?.close()

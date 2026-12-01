@@ -39,3 +39,5 @@
 .statistics-cards .btn[aria-pressed="true"] { border-color:var(--a); }
 .statistics-cards small { color:var(--muted-ink); }
 .statistics-panel li { padding:7px 0;border-bottom:1px solid var(--b); }
+
+.settings-body { animation:workspace-panel-in .24s var(--ease) both; }

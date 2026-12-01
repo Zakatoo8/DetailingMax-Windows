@@ -66,7 +66,8 @@ export function Plate({ children }: { children: ReactNode }) {
 export function OrderPlate({ value }: { value: string }) {
   const plate = normalizePlate(value)
   return <span className="order-registration" aria-label={plate}>
-    <span>{plate.slice(0, 6)}</span><span className="order-registration-region">{plate.slice(6)}<span className="order-registration-country" aria-hidden="true">RUS<i /></span></span>
+    <span className="order-registration-main">{plate.slice(0, 1)} {plate.slice(1, 4)} {plate.slice(4, 6)}</span>
+    <span className="order-registration-region">{plate.slice(6)}</span>
   </span>
 }
 export const tabs = ['cars', 'calendar', 'goods', 'clients', 'settings'] as const
