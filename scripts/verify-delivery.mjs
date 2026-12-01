@@ -11,14 +11,24 @@ const port = await new Promise((resolvePort, reject)=>{
     const address=srv.address(); srv.close(()=>resolvePort(address.port))
   })
 })
-const app=spawn(resolve('src-tauri/target/debug/detailingmax.exe'),[],{
-  env:{...process.env,DETAILINGMAX_TEST_DATA:join(root,'db'),WEBVIEW2_USER_DATA_FOLDER:join(root,'webview'),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port},
-  stdio:'ignore', windowsHide:true,
-})
+const executable=resolve(process.argv[2]??'src-tauri/target/debug/detailingmax.exe')
+let app
+try {
+  app=spawn(executable,[],{
+    env:{...process.env,DETAILINGMAX_TEST_DATA:join(root,'db'),WEBVIEW2_USER_DATA_FOLDER:join(root,'webview'),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port},
+    stdio:'ignore', windowsHide:true,
+  })
+} catch (error) {
+  throw new Error('Unable to launch '+executable,{cause:error})
+}
+let launchError
+app.once('error', error=>{launchError=error})
 let socket
 async function getPage(){
   for(let i=0;i<60;i++){
+    if(launchError) throw new Error('Unable to launch '+executable,{cause:launchError})
+    if(app.exitCode!==null) throw new Error('Test application exited with code '+app.exitCode)
     try {
       const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(700)})).json()
       const page=targets.find(t=>t.type==='page'&&t.url.includes('tauri.localhost'))
@@ -103,7 +113,7 @@ try {
   }
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Карточки').click()")
   await until("!!document.querySelector('.cars-grid.cards')")
-  await evaluate("document.querySelector('.car-card').click()")
+  await evaluate("[...document.querySelectorAll('.car-card')].find(card=>card.querySelector('.car-number')?.textContent === '№"+(order+1)+"').click()")
   await evaluate("document.querySelector('#user-name')?.form?.requestSubmit()")
   await until("document.querySelectorAll('.order-item').length === 50")
   const layout=await evaluate(`(()=>{
@@ -138,17 +148,83 @@ try {
   await until("getComputedStyle(document.querySelector('.order-item .order-remove')).opacity === '0'")
   const evidence=resolve('src-tauri/target/delivery-qa')
   await mkdir(evidence,{recursive:true})
-  for(const theme of ['light','dark']){
-    await evaluate("document.documentElement.dataset.theme='"+theme+"'")
-    await wait(850)
-    const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
-    await writeFile(join(evidence,'order-'+theme+'.png'),Buffer.from(shot.data,'base64'))
+  async function captureThemes(screen) {
+    for (const theme of ['light','dark']) {
+      await evaluate("document.documentElement.dataset.theme='"+theme+"'")
+      await wait(850)
+      const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
+      await writeFile(join(evidence,screen+'-'+theme+'.png'),Buffer.from(shot.data,'base64'))
+    }
   }
+  await captureThemes('order')
+  assert.ok(await evaluate("!document.querySelector('.order-detail-modal').textContent.includes('Исправить клиента и автомобиль')"))
+  await evaluate("document.querySelector('.payment-panel > summary').click()")
+  await until("!!document.querySelector('.payment-method [role=combobox]')")
+  await evaluate("document.querySelector('.payment-method [role=combobox]').focus()")
+  await press('Enter',13)
+  await until("!!document.querySelector('.ui-select-menu[data-state=open]')")
+  await captureThemes('payment')
+  await press('ArrowDown',40)
+  await press('Enter',13)
+  await until("document.querySelector('.payment-method [role=combobox]').textContent.includes('Наличными')")
+  await evaluate("document.querySelector('.payment-form input[inputmode=decimal]').focus()")
+  await cdp('Input.insertText',{text:'12,30'})
+  await evaluate("document.querySelector('.payment-form > button').click()")
+  await until("document.querySelector('.payment-entries')?.textContent.includes('Наличными')")
+  const savedPayment=(await invoke('list_payments',{kind:'customer',id:order+1}))[0]
+  assert.deepEqual([savedPayment.method,savedPayment.amount],['cash',1230])
   await evaluate("document.querySelector('.order-totals button').click()")
   await until("!document.querySelector('.order-detail-modal')")
   const saved=await invoke('read_order_details',{id:order+1})
   assert.equal(saved.items[0].name,'Переименованная работа')
   assert.equal(saved.items[0].completed,true)
+  async function press(key, windowsVirtualKeyCode) {
+    await cdp('Input.dispatchKeyEvent',{type:'keyDown',key,code:key,windowsVirtualKeyCode})
+    await cdp('Input.dispatchKeyEvent',{type:'keyUp',key,code:key,windowsVirtualKeyCode})
+  }
+  const draftInput='.new-order-form input[name=name]'
+  const openDraft="document.querySelector('.dock .plus').click()"
+  const draftClose="document.querySelector('.new-order-modal .close')"
+  await evaluate(openDraft)
+  await until("!!document.querySelector("+JSON.stringify(draftInput)+")")
+  await evaluate("document.querySelector("+JSON.stringify(draftInput)+").focus()")
+  await cdp('Input.insertText',{text:'Щербакова Жанна Александровна'})
+  await evaluate(draftClose+".click()")
+  await until("!document.querySelector('.new-order-form')")
+  await evaluate(openDraft)
+  await until("document.querySelector("+JSON.stringify(draftInput)+")?.value === 'Щербакова Жанна Александровна'")
+  await captureThemes('draft')
+  await evaluate(draftClose+".dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))")
+  await until("!document.querySelector('.new-order-form')")
+  await evaluate(openDraft)
+  await until("document.querySelector("+JSON.stringify(draftInput)+")?.value === ''")
+  await evaluate(draftClose+".click()")
+  await until("!document.querySelector('.new-order-form')")
+  const demand=await invoke('create_order',{input:{name:'Тестовый клиент',phone:'+79000001010',
+    generationId:'lada/2114/I-2001',plate:'А111АА77',items:[{
+      source:'special',id:item.id,quantity:2,price:item.price??item.cost,completed:false,
+    }]}})
+  await invoke('adjust_supplier_cart',{productId:item.id,delta:1})
+  await evaluate("document.querySelector('.dock button[aria-label=Товары]').click()")
+  await until("!!document.querySelector('.supplier-cart-trigger')")
+  await evaluate("document.querySelector('.supplier-cart-trigger').click()")
+  await until("document.querySelector('.supplier-cart .supplier-table')?.textContent.includes('Что нужно заказать по заказам')")
+  assert.equal(await evaluate("document.querySelector('.supplier-cart .supplier-cart-quantity span').textContent"),'3')
+  await evaluate("document.querySelector('.supplier-cart .supplier-cart-quantity button:nth-of-type(2)').click()")
+  await until("document.querySelector('.supplier-cart .supplier-cart-quantity span')?.textContent==='4'")
+  await captureThemes('cart')
+  await evaluate("[...document.querySelectorAll('.supplier-cart-footer button')].find(button=>button.textContent==='Заказать').click()")
+  await until("document.querySelector('.supplier-history > summary')?.textContent.includes('Заказано')")
+  const purchase=(await invoke('list_batches')).find(batch=>batch.status==='ordered')
+  assert.equal(purchase.items.reduce((quantity,line)=>quantity+line.quantity,0),4)
+  assert.ok(purchase.orderedAt)
+  assert.equal((await invoke('read_order_details',{id:demand})).items[0].purchaseStatus,'ordered')
+  await evaluate("document.querySelector('.supplier-history > summary').click()")
+  await evaluate("[...document.querySelectorAll('.supplier-history-actions button')].find(button=>button.textContent==='Принять на склад').click()")
+  await until("document.querySelector('.supplier-history > summary')?.textContent.includes('Получено')")
+  assert.equal((await invoke('list_products')).find(product=>product.name===item.name).stock,6)
+  await captureThemes('purchase-history')
+  await evaluate("document.querySelector('.supplier-cart .close').click()")
   await evaluate("document.querySelector('button[aria-label=Календарь]').click()")
   await until("!!document.querySelector('.calendar-page')")
   await evaluate("[...document.querySelectorAll('.calendar-page button')].find(b=>b.textContent==='День').click()")
@@ -163,6 +239,7 @@ try {
   await until("document.querySelectorAll('.statistics-cards button').length === 7")
   await evaluate("[...document.querySelectorAll('.statistics-cards button')].find(b=>b.textContent.includes('Поступило')).click()")
   await until("document.querySelector('.statistics-panel')?.textContent.includes('Наличными')")
+  await captureThemes('statistics')
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Внешний вид').click()")
   await until("!!document.querySelector('[role=switch]')")
   async function checkMenu(reduced) {
@@ -193,7 +270,7 @@ try {
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Список').click()")
   await until("!!document.querySelector('.cars-grid.list')")
   assert.ok(await evaluate("parseFloat(getComputedStyle(document.querySelector('.cars-grid.list')).animationDuration)")<.001)
-  console.log('E2E passed: XLSX links, cart, supplier payment, duplicate receipt prevention, stock, customer card/cash, statistics, 50-line order, both themes, hover controls and calendar.')
+  console.log('E2E passed: XLSX links, retained and cleared draft, payment dropdown, combined cart, purchase history, receipt, stock, statistics, 50-line order, both themes, hover controls and calendar.')
 } finally {
   socket?.close()
   app.kill()
