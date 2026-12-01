@@ -15,6 +15,7 @@ pub struct Batch {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct BatchItem {
     product_id: i64,
     name: String,
@@ -158,6 +159,23 @@ fn transition(db: &Connection, id: i64, next: &str) -> rusqlite::Result<Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_item_uses_the_cart_contract() {
+        let line = BatchItem {
+            product_id: 7,
+            name: "Плёнка".into(),
+            quantity: 3,
+            manual_quantity: 1,
+            cost: Some(49000),
+            retail: Some(65000),
+        };
+        let serialized = serde_json::to_value(line).unwrap();
+        assert_eq!(serialized["productId"], 7);
+        assert_eq!(serialized["manualQuantity"], 1);
+        assert_eq!(serialized["quantity"], 3);
+    }
+
     #[test]
     fn receipt_updates_inventory_only_once() {
         let mut db = Connection::open_in_memory().unwrap();
