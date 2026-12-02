@@ -1,4 +1,4 @@
-import { Clipboard, Minus, Plus, Trash2 } from 'lucide-react'
+import { Clipboard } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal, Segmented } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
@@ -7,7 +7,8 @@ import { ru } from '../../i18n/ru'
 import { invoke } from '../../lib/track'
 import { Payments } from '../payments/Payments'
 import { PurchaseSelect } from './PurchaseSelect'
-import { importLegacyCart, supplierAmount, supplierRequest, supplierSum, type SupplierLine } from './supplier-cart'
+import { adjustSupplierCart, importLegacyCart, supplierAmount, supplierRequest, supplierSum, waitForSupplierCart, type SupplierLine } from './supplier-cart'
+import { SupplierQuantity } from './SupplierQuantity'
 
 type Status = 'draft' | 'ordered' | 'received' | 'cancelled'
 interface BatchLine extends SupplierLine {
@@ -36,11 +37,13 @@ const copy = ru.supplierCart
 const batchesCopy = ru.supplierBatches
 const historyStatuses = ['ordered', 'received', 'cancelled'] as const
 const date = (value: string) => new Date(value).toLocaleDateString('ru-RU')
+const lineKey = (item: BatchLine) => item.productId + ':' + item.cost
+const draftBatch = (batches: Batch[] | undefined) => batches?.find(batch => batch.status === 'draft')
 
 function purchaseLines(items: readonly BatchLine[]) {
   const grouped = new Map<string, BatchLine>()
   for (const item of items) {
-    const key = item.productId + ':' + item.cost
+    const key = lineKey(item)
     const existing = grouped.get(key)
     if (existing) {
       existing.quantity += item.quantity
@@ -67,6 +70,7 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
     async function load() {
       try {
         await importLegacyCart()
+        await waitForSupplierCart()
         await invoke('collect_batch')
         const [rows, archived, purchases] = await Promise.all([
           invoke<Batch[]>('list_batches'),
@@ -82,7 +86,7 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
     return () => { active = false }
   }, [])
 
-  async function action(run: () => Promise<void>, after?: () => void) {
+  async function action(run: () => Promise<unknown>, after?: () => void) {
     if (actionPending.current) return
     actionPending.current = true
     setPending(true)
@@ -93,6 +97,9 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
       onChanged()
       after?.()
       const [rows, purchases] = await Promise.all([invoke<Batch[]>('list_batches'), inventory.purchases()])
+      const previous = purchaseLines(draftBatch(batches)?.items ?? [])
+      const rank = new Map(previous.map((item, index) => [lineKey(item), index]))
+      draftBatch(rows)?.items.sort((a, b) => (rank.get(lineKey(a)) ?? previous.length) - (rank.get(lineKey(b)) ?? previous.length))
       setBatches(rows)
       setUnbatched(purchases)
     } catch (cause) {
@@ -113,8 +120,9 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
       setNotice(copy.copied)
     } catch { setError(copy.copyError) }
   }
-  const draft = batches?.find(batch => batch.status === 'draft')
+  const draft = draftBatch(batches)
   const items = purchaseLines(draft?.items ?? [])
+  const manualProducts = new Set(items.filter(item => item.manualQuantity > 0).map(item => item.productId))
   const total = supplierSum(items, item => item.cost)
   const expectedSales = supplierSum(draft?.items ?? [], item => item.retail)
   const historyVisible = batches?.filter(batch => batch.status !== 'draft' && (filter === 'all' || batch.status === filter)) ?? []
@@ -127,14 +135,13 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
       {historyOpen && <Dropdown label={batchesCopy.filter} value={filter} onChange={setFilter}
         options={[{ value: 'all', label: batchesCopy.all }, ...historyStatuses.map(value => ({ value, label: batchesCopy.status[value] }))]}/>}
     </div>
-    {!batches && !error && <p className="empty-state" role="status">{copy.loading}</p>}
-    {batches && <div className="supplier-cart-scroll" key={String(historyOpen)}>
-      {historyOpen ? <>
+    <div className="supplier-cart-scroll" key={String(historyOpen)}>
+      {!batches ? (error ? null : <p className="empty-state" role="status">{copy.loading}</p>) : historyOpen ? <>
         {!historyVisible.length && !importedVisible.length && !unbatchedVisible.length && <p className="empty-state">{copy.noHistory}</p>}
         {historyVisible.map(batch => <details className="supplier-history" key={batch.id}>
           <summary><strong>№{batch.id}</strong><time>{date(batch.orderedAt ?? batch.createdAt)}</time>
             <span>{batchesCopy.status[batch.status]}</span><b>{supplierAmount(supplierSum(batch.items, item => item.cost))}</b></summary>
-          <CartTable items={purchaseLines(batch.items)}/>
+          <CartTable items={purchaseLines(batch.items)} getKey={lineKey}/>
           <div className="supplier-history-actions">
             <Button ghost onClick={()=>void copyRequest(purchaseLines(batch.items), new Date(batch.orderedAt ?? batch.createdAt))}>{copy.copy}</Button>
             {batch.status === 'ordered' && (['received', 'cancelled'] as const).map(next =>
@@ -167,22 +174,19 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
               })}/>
           </div>)}
         </section>}
-      </> : items.length ? <CartTable items={items} renderQuantity={(item) => item.manualQuantity > 0
-        ? <div className="supplier-cart-quantity">
-          <button type="button" disabled={pending} aria-label={copy.lower(item.name)}
-            onClick={()=>void action(()=>invoke('adjust_supplier_cart',{productId:item.productId,delta:-1}))}><Minus size={14} strokeWidth={1.5}/></button>
-          <span>{item.quantity}</span>
-          <button type="button" disabled={pending || item.manualQuantity >= 10000} aria-label={copy.raise(item.name)}
-            onClick={()=>void action(()=>invoke('adjust_supplier_cart',{productId:item.productId,delta:1}))}><Plus size={14} strokeWidth={1.5}/></button>
-          <button type="button" disabled={pending} aria-label={copy.remove(item.name)}
-            onClick={()=>void action(()=>invoke('adjust_supplier_cart',{productId:item.productId,delta:-item.manualQuantity}))}><Trash2 size={13} strokeWidth={1.5}/></button>
-        </div> : item.quantity} renderSource={item => item.quantity > item.manualQuantity
+      </> : items.length ? <CartTable items={items} getKey={lineKey} renderQuantity={item =>
+        <SupplierQuantity name={item.name} quantity={item.quantity} manualQuantity={item.manualQuantity}
+          disabled={pending || (item.manualQuantity === 0 && manualProducts.has(item.productId))}
+          onAdjust={delta=>void action(()=>adjustSupplierCart(item.productId,delta))}
+          onRemove={()=>void action(()=>adjustSupplierCart(item.productId,-item.manualQuantity))}/>
+        } renderSource={item => item.quantity > item.manualQuantity
           ? copy.fromOrders(item.quantity - item.manualQuantity) : undefined}/>
         : <p className="empty-state">{copy.empty}</p>}
+    </div>
+    {historyOpen && <div className="supplier-cart-feedback">
+      {error ? <p role="alert">{error}</p> : <p role="status">{notice}</p>}
     </div>}
-    {error && <p role="alert" className="order-error">{error}</p>}
-    {historyOpen && notice && <p className="supplier-cart-notice" role="status">{notice}</p>}
-    {!historyOpen && batches && <footer className="supplier-cart-footer">
+    {!historyOpen && <footer className="supplier-cart-footer">
       <dl>
         <div><dt>{copy.positions}</dt><dd>{items.length}</dd></div>
         <div><dt>{copy.pieces}</dt><dd>{items.reduce((sum, item) => sum + item.quantity, 0)}</dd></div>
@@ -190,8 +194,10 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
           ? copy.marginUnavailable : supplierAmount(expectedSales - total)}</dd></div>
         <div className="supplier-payable"><dt>{copy.payable}</dt><dd>{supplierAmount(total)}</dd></div>
       </dl>
-      <div className="supplier-actions">
-        {notice && <p className="supplier-cart-notice" role="status">{notice}</p>}
+      <div className="supplier-cart-actions">
+        <div className="supplier-cart-feedback">
+          {error ? <p role="alert">{error}</p> : <p role="status">{notice}</p>}
+        </div>
         <Button ghost disabled={!items.length || pending} onClick={()=>void copyRequest(items,new Date())}><Clipboard size={16} strokeWidth={1.5}/>{copy.copy}</Button>
         <Button disabled={!draft || !items.length || pending} onClick={()=>{
           if (draft) void action(()=>transition(draft.id,'ordered'),()=>{
@@ -203,16 +209,19 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
   </Modal>
 }
 
-function CartTable<T extends SupplierLine>({ items, renderQuantity, renderSource }: {
+function CartTable<T extends SupplierLine>({ items, getKey, renderQuantity, renderSource }: {
   items: T[]
+  getKey?: (item: T) => string
   renderQuantity?: (item: T) => ReactNode
   renderSource?: (item: T) => string | undefined
 }) {
-  return <div className="supplier-table-wrap"><table className="supplier-table">
+  return <div className="supplier-table-wrap"><table className="supplier-table" data-editable={!!renderQuantity}>
+    <colgroup><col className="supplier-column-number"/><col/><col className="supplier-column-price"/>
+      <col className="supplier-column-quantity"/><col className="supplier-column-price"/></colgroup>
     <thead><tr>{[copy.number, copy.name, copy.wholesale, copy.quantity, copy.sum].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
     <tbody>{items.map((item, index) => {
       const source = renderSource?.(item)
-      return <tr key={index}><td>{index+1}</td><th scope="row">{item.name}{source && <small>{source}</small>}</th>
+      return <tr key={getKey?.(item) ?? index}><td>{index+1}</td><th scope="row">{item.name}{source && <small>{source}</small>}</th>
         <td>{supplierAmount(item.cost)}</td><td>{renderQuantity ? renderQuantity(item) : item.quantity}</td>
         <td>{supplierAmount(item.cost === null ? null : item.cost * item.quantity)}</td></tr>
     })}</tbody>

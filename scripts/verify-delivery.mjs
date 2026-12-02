@@ -223,15 +223,89 @@ try {
     generationId:'lada/2114/I-2001',plate:'А111АА77',items:[{
       source:'special',id:item.id,quantity:2,price:item.price??item.cost,completed:false,
     }]}})
-  await invoke('adjust_supplier_cart',{productId:item.id,delta:1})
   await evaluate("document.querySelector('.dock button[aria-label=Товары]').click()")
   await until("!!document.querySelector('.supplier-cart-trigger')")
+  await evaluate("[...document.querySelectorAll('.inventory-page button')].find(button=>button.textContent==='Под заказ').click()")
+  await until("!!document.querySelector('.supplier-item .supplier-quantity-plus:enabled')")
+  await evaluate("document.querySelector('.supplier-list').scrollTop=360")
+  await wait(350)
+  const visibleId=await evaluate(`[...document.querySelectorAll('.supplier-item')].find(row=>{
+    const list=document.querySelector('.supplier-list').getBoundingClientRect(), rect=row.getBoundingClientRect()
+    return rect.top >= list.top && rect.bottom <= list.bottom
+  })?.dataset.productId`)
+  assert.ok(visibleId)
+  const box = "el=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height].map(n=>Math.round(n*10)/10)}"
+  const row = '.supplier-item[data-product-id="'+visibleId+'"]'
+  const catalogPlus = row+' .supplier-quantity-plus'
+  const catalogMinus = row+' .supplier-quantity-minus'
+  const catalogCount = row+' .supplier-cart-quantity span'
+  const catalogGeometry = `[...document.querySelectorAll(${JSON.stringify(row+','+catalogPlus+','+catalogMinus+','+catalogCount)})].map(${box})`
+  const startGeometry=await evaluate(catalogGeometry)
+  const scrollBefore=await evaluate("document.querySelector('.supplier-list').scrollTop")
+  await evaluate(`for(let n=0;n<11;n++)document.querySelector(${JSON.stringify(catalogPlus)}).click()`)
+  await until(`document.querySelector(${JSON.stringify(catalogCount)})?.textContent==='11'`)
+  assert.deepEqual(await evaluate(catalogGeometry),startGeometry)
+  assert.equal(await evaluate("document.querySelector('.supplier-list').scrollTop"),scrollBefore)
+  await captureThemes('supplier-catalog')
+  await evaluate(`for(let n=0;n<11;n++)document.querySelector(${JSON.stringify(catalogMinus)}).click()`)
+  await until(`!!document.querySelector(${JSON.stringify(catalogPlus)})?.querySelector('.lucide-shopping-basket')`)
+  assert.deepEqual(await evaluate(catalogGeometry),startGeometry)
+  const catalogSearch='.supplier-search input'
+  await evaluate(`document.querySelector('${catalogSearch}').focus()`)
+  await cdp('Input.insertText',{text:item.name})
+  const orderProductRow='.supplier-item[data-product-id="'+item.id+'"]'
+  await until(`!!document.querySelector(${JSON.stringify(orderProductRow+' .supplier-quantity-plus')})`)
+  await evaluate(`document.querySelector(${JSON.stringify(orderProductRow+' .supplier-quantity-plus')}).click()`)
+  await until(`(async()=>new Map(await window.__TAURI_INTERNALS__.invoke('supplier_cart_quantities')).get(${item.id})===1)()`)
+  const other=catalog.find(candidate=>candidate.id!==item.id)
+  await invoke('adjust_supplier_cart',{productId:other.id,delta:1})
   await evaluate("document.querySelector('.supplier-cart-trigger').click()")
   await until("document.querySelector('.supplier-cart .supplier-table')?.textContent.includes('Что нужно заказать по заказам')")
-  assert.equal(await evaluate("document.querySelector('.supplier-cart .supplier-cart-quantity span').textContent"),'3')
-  await evaluate("document.querySelector('.supplier-cart .supplier-cart-quantity button:nth-of-type(2)').click()")
-  await until("document.querySelector('.supplier-cart .supplier-cart-quantity span')?.textContent==='4'")
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.supplier-cart tbody th')].map(th=>th.firstChild.textContent)"),[item.name,other.name])
+  const cartCount=".supplier-cart tbody tr:first-child .supplier-cart-quantity span"
+  const cartPlus=".supplier-cart tbody tr:first-child .supplier-quantity-plus"
+  const cartMinus=".supplier-cart tbody tr:first-child .supplier-quantity-minus"
+  await until(`document.querySelector('${cartCount}')?.textContent==='3'`)
+  await wait(320)
+  const geometry = `[...document.querySelectorAll('.supplier-cart, .supplier-cart-scroll, .supplier-cart thead th, .supplier-cart tbody th, .supplier-cart tbody button, .supplier-cart-footer button')].map(${box})`
+  const originalCart=await evaluate(geometry)
+  for(let n=4;n<=10;n++){
+    await evaluate(`document.querySelector('${cartPlus}').click()`)
+    await until(`document.querySelector('${cartCount}')?.textContent==='${n}'&&!document.querySelector('${cartPlus}').disabled`)
+    assert.deepEqual(await evaluate(geometry),originalCart)
+  }
+  await evaluate("document.querySelector('.supplier-cart-footer .btn.ghost').click()")
+  await until("!!document.querySelector('.supplier-cart-actions .supplier-cart-feedback p')?.textContent")
+  assert.deepEqual(await evaluate(geometry),originalCart)
+  for(let n=9;n>=4;n--){
+    await evaluate(`document.querySelector('${cartMinus}').click()`)
+    await until(`document.querySelector('${cartCount}')?.textContent==='${n}'&&!document.querySelector('${cartMinus}').disabled`)
+    assert.deepEqual(await evaluate(geometry),originalCart)
+  }
+  await evaluate("document.querySelector('.supplier-cart tbody tr:nth-child(2) .supplier-cart-quantity button:last-child').click()")
+  await until("document.querySelectorAll('.supplier-cart tbody tr').length===1")
+  await until("!document.querySelector('.supplier-cart-footer button:last-child').disabled")
+  await evaluate("document.querySelector('.supplier-cart .close').click()")
+  await until(`document.querySelector(${JSON.stringify(orderProductRow+' .supplier-cart-quantity span')})?.textContent==='2'`)
+  assert.equal(await evaluate(`document.querySelector('${catalogSearch}').value`),item.name)
+  await evaluate("document.querySelector('.supplier-cart-trigger').click()")
+  await until(`document.querySelector('${cartCount}')?.textContent==='4'`)
   await captureThemes('cart')
+  const fixedCartLayout = `[...document.querySelectorAll('.supplier-cart, .supplier-cart-scroll, .supplier-cart thead th, .supplier-cart tbody tr:first-child button, .supplier-cart-footer button')].map(${box})`
+  const shortCart = await evaluate(fixedCartLayout)
+  await evaluate("document.querySelector('.supplier-cart .close').click()")
+  const extraProducts=catalog.filter(candidate=>candidate.id!==item.id).slice(0,20)
+  for(const product of extraProducts) await invoke('adjust_supplier_cart',{productId:product.id,delta:1})
+  await evaluate("document.querySelector('.supplier-cart-trigger').click()")
+  await until("document.querySelectorAll('.supplier-cart tbody tr').length===21")
+  await wait(320)
+  assert.ok(await evaluate("(()=>{const list = document.querySelector('.supplier-cart-scroll');return list.scrollHeight > list.clientHeight})()"))
+  assert.equal(await evaluate("document.querySelector('.supplier-cart tbody th').firstChild.textContent"),item.name)
+  assert.deepEqual(await evaluate(fixedCartLayout),shortCart)
+  await evaluate("document.querySelector('.supplier-cart .close').click()")
+  for(const product of extraProducts) await invoke('adjust_supplier_cart',{productId:product.id,delta:-1})
+  await evaluate("document.querySelector('.supplier-cart-trigger').click()")
+  await until("document.querySelectorAll('.supplier-cart tbody tr').length===1")
   await evaluate("[...document.querySelectorAll('.supplier-cart-footer button')].find(button=>button.textContent==='Заказать').click()")
   await until("document.querySelector('.supplier-history > summary')?.textContent.includes('Заказано')")
   const purchase=(await invoke('list_batches')).find(batch=>batch.status==='ordered')
@@ -394,7 +468,7 @@ try {
     await until(selector+"?.value === "+JSON.stringify(value))
     await evaluate(selector+".closest('[role=dialog]').querySelector('.close').click()")
   }
-  console.log('E2E passed: orders, payments, supplier cart, stock, XLSX, calendar, statistics, themes, animations, CSP, and native close with order, payment, calendar, client and stock draft recovery. A simulated write failure kept the application and input open.')
+  console.log('E2E passed: stable supplier catalog and cart geometry, rapid quantity changes, scroll and search retention, orders, payments, stock, XLSX, calendar, statistics, themes, animations, CSP, and native close with draft recovery. A simulated write failure kept the application and input open.')
 } finally {
   socket?.close()
   app?.kill()

@@ -61,3 +61,18 @@ export function importLegacyCart() {
   })
   return legacyImport
 }
+
+let pendingChanges = Promise.resolve()
+
+export function adjustSupplierCart(productId: number, delta: number) {
+  const result = pendingChanges.then(async () => {
+    await importLegacyCart()
+    return invoke<number>('adjust_supplier_cart', { productId, delta })
+  })
+  pendingChanges = result.then(() => {}, () => {})
+  return result
+}
+
+export function waitForSupplierCart() {
+  return pendingChanges
+}

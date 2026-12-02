@@ -148,6 +148,7 @@ fn main() {
             supplier_batches::collect_batch,
             supplier_batches::save_supplier_cart,
             supplier_batches::adjust_supplier_cart,
+            supplier_batches::supplier_cart_quantities,
             supplier_batches::transition_batch,
             inventory::list_purchases,
             inventory::set_purchase_status,

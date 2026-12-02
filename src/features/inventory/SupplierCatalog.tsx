@@ -2,12 +2,13 @@ import { invoke } from '../../lib/track'
 import { useIntroCascade } from '../../app/intro-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Button, Modal, Toast } from '../../components/ui'
+import { Modal, Toast } from '../../components/ui'
 import type { SpecialOrderProduct } from '../../db/records'
 import { ru } from '../../i18n/ru'
 import { formatMoney } from '../../lib/money'
-import { importLegacyCart } from './supplier-cart'
+import { adjustSupplierCart, importLegacyCart, waitForSupplierCart } from './supplier-cart'
 import { supplierFilter, splitHeading } from './supplier-catalog'
+import { SupplierQuantity } from './SupplierQuantity'
 
 const copy = ru.supplierPrice
 type Row = { key: string; title: string; level: number } | { key: string; item: SpecialOrderProduct }
@@ -39,37 +40,56 @@ function category(item: SpecialOrderProduct) {
   return section ? splitHeading(item.section).label : copy.unsectioned
 }
 
-export function SupplierCatalog({ items, query, onQuery, loading }: {
+export function SupplierCatalog({ items, query, onQuery, loading, cartOpen }: {
   items: SpecialOrderProduct[]
   query: string
   onQuery: (value: string) => void
   loading: boolean
+  cartOpen: boolean
 }) {
-  const savingCart = useRef(false)
-  const [cartBusy,setCartBusy] = useState(false)
-  const [cartError,setCartError] = useState('')
-  const [cartNotice,setCartNotice] = useState(0)
+  const [quantities, setQuantities] = useState<Map<number, number>>()
+  const displayed = useRef(new Map<number, number>())
+  const confirmed = useRef(new Map<number, number>())
+  const changes = useRef(new Map<number, Promise<number>>())
+  const [cartError, setCartError] = useState('')
   useEffect(() => {
-    if (!cartNotice) return
-    const timer = setTimeout(()=>setCartNotice(0), 2400)
-    return ()=>clearTimeout(timer)
-  }, [cartNotice])
-  async function addToCart(productId: number) {
-    if (savingCart.current) return
-    savingCart.current = true
-    setCartError('')
-    setCartBusy(true)
-    try {
+    if (cartOpen) return
+    let active = true
+    async function load() {
       await importLegacyCart()
-      await invoke('adjust_supplier_cart', { productId, delta: 1 })
-      setSelected(undefined)
-      setCartNotice(Date.now())
-    } catch (cause) {
-      setCartError(typeof cause === 'string' ? cause : ru.supplierBatches.error)
-    } finally {
-      savingCart.current = false
-      setCartBusy(false)
+      await waitForSupplierCart()
+      const entries = await invoke<[number, number][]>('supplier_cart_quantities')
+      if (!active) return
+      confirmed.current = new Map(entries)
+      const next = new Map(entries)
+      for (const id of changes.current.keys()) next.set(id, displayed.current.get(id) ?? 0)
+      displayed.current = next
+      setQuantities(next)
     }
+    void load().catch(() => { if (active) setCartError(ru.supplierBatches.error) })
+    return () => { active = false }
+  }, [cartOpen])
+  function showQuantity(id: number, quantity: number) {
+    const next = new Map(displayed.current)
+    if (quantity) next.set(id, quantity)
+    else next.delete(id)
+    displayed.current = next
+    setQuantities(next)
+  }
+  function adjust(productId: number, delta: -1 | 1) {
+    const next = (displayed.current.get(productId) ?? 0) + delta
+    if (!quantities || next < 0 || next > 10000) return
+    showQuantity(productId, next)
+    setCartError('')
+    const change = adjustSupplierCart(productId, delta)
+    changes.current.set(productId, change)
+    void change.then(quantity => confirmed.current.set(productId, quantity), cause => {
+      setCartError(typeof cause === 'string' ? cause : ru.supplierBatches.error)
+    }).finally(() => {
+      if (changes.current.get(productId) !== change) return
+      changes.current.delete(productId)
+      showQuantity(productId, confirmed.current.get(productId) ?? 0)
+    })
   }
   const [section, setSection] = useState<string | null>(null)
   const [linkError, setLinkError] = useState(false)
@@ -110,7 +130,7 @@ export function SupplierCatalog({ items, query, onQuery, loading }: {
       </div>
     }
     const { item } = row
-    return <div className="supplier-item" {...(!virtual && intro.row(index))}>
+    return <div className="supplier-item" data-product-id={item.id} {...(!virtual && intro.row(index))}>
       <button type="button" className="supplier-item-name" title={item.name}
         data-link={!!item.sourceUrl} onClick={() => {
           setLinkError(false)
@@ -121,6 +141,8 @@ export function SupplierCatalog({ items, query, onQuery, loading }: {
       <button type="button" className="supplier-retail" aria-label={'Подробнее: '+item.shortName} onClick={()=>{setCartError('');setSelected(item)}}>
         {item.price === null ? copy.onRequest : formatMoney(item.price)}
       </button>
+      <SupplierQuantity name={item.shortName} quantity={quantities?.get(item.id) ?? 0} catalog disabled={!quantities}
+        onAdjust={delta => adjust(item.id, delta)}/>
     </div>
   }
   return <>
@@ -133,7 +155,6 @@ export function SupplierCatalog({ items, query, onQuery, loading }: {
       {[...counts].map(([title, count]) => <button type="button" key={title} aria-pressed={active === title}
         onClick={() => choose(title)} title={title || undefined}>{title ? splitHeading(title).label : copy.unsectioned}<small>{count}</small></button>)}
     </nav>}
-    {linkError&&<p role="alert" className="order-error">Не удалось открыть страницу товара.</p>}
     <div className="inventory-scroll supplier-list" ref={scroller} key={active ?? 'all'}>
       {loading ? <div className="empty-state" aria-busy="true">{copy.loadingItems}</div>
         : !rows.length ? <div className="empty-state">{query.trim() ? copy.noMatches : copy.empty}</div>
@@ -144,16 +165,18 @@ export function SupplierCatalog({ items, query, onQuery, loading }: {
           </div>)}
         </div> : rows.map((row, index) => <div key={row.key} className="supplier-list-row">{render(row, index)}</div>)}
     </div>
-    {cartNotice && <Toast>{ru.supplierCart.added}</Toast>}
+    {cartError && !selected && <Toast>{cartError} <button type="button" onClick={()=>setCartError('')}>{ru.close}</button></Toast>}
+    {linkError && !cartError && <Toast>{copy.linkError} <button type="button" onClick={()=>setLinkError(false)}>{ru.close}</button></Toast>}
     {selected && <Modal open title={selected.name} className="inventory-modal supplier-item-detail"
-      onChange={open => { if (!open && !savingCart.current) setSelected(undefined) }}>
+      onChange={open => { if (!open) setSelected(undefined) }}>
       <dl>
         {selected.sku && <div><dt>{copy.sku}</dt><dd>{selected.sku}</dd></div>}
         <div><dt>{copy.wholesale}</dt><dd>{selected.cost === null ? copy.unknown : formatMoney(selected.cost)}</dd></div>
         <div><dt>{copy.retail}</dt><dd>{selected.price === null ? copy.onRequest : formatMoney(selected.price)}</dd></div>
       </dl>
       {cartError && <p className="order-error" role="alert">{cartError}</p>}
-      <Button disabled={cartBusy} onClick={()=>void addToCart(selected.id)}>{ru.supplierCart.add}</Button>
+      <SupplierQuantity name={selected.shortName} quantity={quantities?.get(selected.id) ?? 0} catalog disabled={!quantities}
+        onAdjust={delta => adjust(selected.id, delta)}/>
     </Modal>}
   </>
 }

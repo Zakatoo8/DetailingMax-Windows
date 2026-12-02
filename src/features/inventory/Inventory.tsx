@@ -160,7 +160,7 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
           <div key={data[row.index].id} data-index={row.index} ref={rows.measureElement} className="inventory-virtual-row"
             style={{position:'absolute',width:'100%',top:row.start}}>{render(data[row.index],row.index)}</div>)}</div>
         :data.map(render)}
-    </div>:<SupplierCatalog items={special} query={query} onQuery={setQuery} loading={loading}/>}
+    </div>:<SupplierCatalog items={special} query={query} onQuery={setQuery} loading={loading} cartOpen={cartOpen}/>}
     {cartOpen&&<SupplierBatches onClose={()=>setCartOpen(false)} onChanged={()=>refresh(n=>n+1)}/>}
     {editor!==undefined&&<StockEditor kind="stock" item={editor??undefined} defaultThreshold={threshold} onClose={()=>setEditor(undefined)}
       onSaved={()=>{setEditor(undefined);refresh(n=>n+1)}}/>}

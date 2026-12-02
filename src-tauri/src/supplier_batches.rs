@@ -30,11 +30,13 @@ pub async fn list_batches(app: AppHandle) -> Result<Vec<Batch>, String> {
     run(app, |db| {
         let mut batches = db.prepare("SELECT id,status,created_at,ordered_at,coalesce((SELECT sum(amount) FROM supplier_batch_payments WHERE batch_id=s.id),0) FROM supplier_batches s ORDER BY id DESC")?;
         let mut items = db.prepare("SELECT supplier_product_id,min(name),sum(quantity),sum(CASE WHEN source_order_id=0 THEN quantity ELSE 0 END),cost,retail
-            FROM supplier_batch_items WHERE batch_id=?1 GROUP BY supplier_product_id,cost,retail ORDER BY min(name),supplier_product_id,cost,retail")?;
+            FROM supplier_batch_items WHERE batch_id=?1 GROUP BY supplier_product_id,cost,retail
+            ORDER BY CASE WHEN ?2 THEN min(rowid) END,min(name),supplier_product_id,cost,retail")?;
         let result = batches.query_map([], |r| {
             let id = r.get(0)?;
-            let rows = items.query_map([id], |r| Ok(BatchItem {product_id:r.get(0)?,name:r.get(1)?,quantity:r.get(2)?,manual_quantity:r.get(3)?,cost:r.get(4)?,retail:r.get(5)?}))?.collect::<rusqlite::Result<_>>()?;
-            Ok(Batch {id,status:r.get(1)?,created_at:r.get(2)?,ordered_at:r.get(3)?,paid:r.get(4)?,items:rows})
+            let status: String = r.get(1)?;
+            let rows = items.query_map(params![id, status == "draft"], |r| Ok(BatchItem {product_id:r.get(0)?,name:r.get(1)?,quantity:r.get(2)?,manual_quantity:r.get(3)?,cost:r.get(4)?,retail:r.get(5)?}))?.collect::<rusqlite::Result<_>>()?;
+            Ok(Batch {id,status,created_at:r.get(2)?,ordered_at:r.get(3)?,paid:r.get(4)?,items:rows})
         })?.collect();
         result
     }).await
@@ -46,14 +48,22 @@ pub async fn collect_batch(app: AppHandle) -> Result<(), String> {
         let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
         tx.execute("INSERT OR IGNORE INTO supplier_batches(status) VALUES('draft')", [])?;
         let id:i64=tx.query_row("SELECT id FROM supplier_batches WHERE status='draft'", [], |r|r.get(0))?;
-        tx.execute("DELETE FROM supplier_batch_items WHERE batch_id=?1 AND source_order_id!=0",[id])?;
-        let count=tx.execute("INSERT INTO supplier_batch_items(batch_id,source_id,source_order_id,supplier_product_id,name,quantity,cost,retail)
+        tx.execute("WITH eligible AS (
+            SELECT i.id FROM order_items i JOIN special_order_products p ON p.id=i.special_order_product_id
+            JOIN orders o ON o.id=i.order_id WHERE i.purchase_status='needed' AND o.status!='archived'
+            AND NOT EXISTS(SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
+                WHERE b.source_id=i.id AND b.source_order_id=i.order_id AND s.status='ordered')
+            ) DELETE FROM supplier_batch_items
+            WHERE batch_id=?1 AND source_order_id!=0 AND source_id NOT IN eligible",[id])?;
+        tx.execute("INSERT INTO supplier_batch_items(batch_id,source_id,source_order_id,supplier_product_id,name,quantity,cost,retail)
             SELECT ?1,i.id,i.order_id,i.special_order_product_id,p.name,i.quantity,p.cost,i.price
             FROM order_items i JOIN special_order_products p ON p.id=i.special_order_product_id
             JOIN orders o ON o.id=i.order_id WHERE i.purchase_status='needed' AND o.status!='archived'
             AND NOT EXISTS(SELECT 1 FROM supplier_batch_items b JOIN supplier_batches s ON s.id=b.batch_id
-                WHERE b.source_id=i.id AND b.source_order_id=i.order_id AND s.status='ordered')",[id])?;
-        if count==0 {tx.execute("DELETE FROM supplier_batches WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM supplier_batch_items WHERE batch_id=?1)",[id])?;}
+                WHERE b.source_id=i.id AND b.source_order_id=i.order_id AND s.status='ordered')
+            ON CONFLICT(batch_id,source_id) DO UPDATE SET source_order_id=excluded.source_order_id,
+                supplier_product_id=excluded.supplier_product_id,name=excluded.name,quantity=excluded.quantity,cost=excluded.cost,retail=excluded.retail",[id])?;
+        tx.execute("DELETE FROM supplier_batches WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM supplier_batch_items WHERE batch_id=?1)",[id])?;
         tx.commit()
     }).await
 }
@@ -268,11 +278,21 @@ pub async fn save_supplier_cart(
 }
 
 #[tauri::command]
-pub async fn adjust_supplier_cart(app: AppHandle, product_id: i64, delta: i64) -> Result<(), String> {
+pub async fn supplier_cart_quantities(app: AppHandle) -> Result<Vec<(i64, i64)>, String> {
+    run(app, |db| {
+        let mut query = db.prepare("SELECT i.supplier_product_id,i.quantity FROM supplier_batch_items i
+            JOIN supplier_batches b ON b.id=i.batch_id WHERE b.status='draft' AND i.source_order_id=0")?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect();
+        rows
+    }).await
+}
+
+#[tauri::command]
+pub async fn adjust_supplier_cart(app: AppHandle, product_id: i64, delta: i64) -> Result<i64, String> {
     run(app, move |db| adjust_cart(db, product_id, delta)).await?
 }
 
-fn adjust_cart(db: &Connection, product_id: i64, delta: i64) -> rusqlite::Result<Result<(), String>> {
+fn adjust_cart(db: &Connection, product_id: i64, delta: i64) -> rusqlite::Result<Result<i64, String>> {
     if product_id < 1 || !matches!(delta, -10000..=-1 | 1) {
         return Ok(Err("Проверьте количество товара в корзине.".into()));
     }
@@ -302,5 +322,5 @@ fn adjust_cart(db: &Connection, product_id: i64, delta: i64) -> rusqlite::Result
         }
     }
     tx.commit()?;
-    Ok(Ok(()))
+    Ok(Ok(quantity))
 }

@@ -39,7 +39,7 @@ export const ru = {
     lower: (name: string) => 'Уменьшить количество: ' + name,
     raise: (name: string) => 'Увеличить количество: ' + name,
     remove: (name: string) => 'Убрать добавленные вручную: ' + name,
-    add: 'В корзину поставщика', added: 'Товар добавлен в корзину',
+    add: 'В корзину поставщика', addItem: (name: string) => 'В корзину поставщика: ' + name,
     copy: 'Скопировать заявку', copied: 'Заявка скопирована', copyError: 'Не удалось скопировать заявку.',
     order: 'Заказать', ordered: (id: number) => 'Закупка №' + id + ' отмечена как заказанная.',
     requestTitle: '#ЗАЯВКА', requestDate: (date: string) => '📅 Дата заявки: ' + date,
@@ -182,6 +182,7 @@ export const ru = {
     remove: (name: string) => `Удалить: ${name}`,
   },
   supplierPrice: {
+    linkError: 'Не удалось открыть страницу товара.',
     upload: 'Загрузить прайс', date: 'Дата прайса', reading: 'Читаем прайс…',
     readError: 'Не удалось прочитать прайс.', tooLarge: 'Размер файла превышает 32 МБ.',
     structure: 'Структура прайса', tree: 'Предпросмотр разделов', newHeading: 'Новый раздел',
