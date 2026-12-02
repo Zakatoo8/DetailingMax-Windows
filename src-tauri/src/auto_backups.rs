@@ -318,6 +318,9 @@ fn process(app: &AppHandle, mode: Run) -> Result<(), Error> {
 
 pub fn schedule(app: AppHandle) {
     std::thread::spawn(move || loop {
+        if app.state::<AutoBackups>().closing.load(Ordering::Acquire) {
+            break;
+        }
         if let Err(error) = process(&app, Run::Periodic) {
             eprintln!("{error}");
             record(&app, "Автокопия: ошибка проверки");
@@ -335,10 +338,27 @@ pub fn close(app: AppHandle) {
         return;
     }
     std::thread::spawn(move || {
-        if let Err(error) = process(&app, Run::Closing) {
-            eprintln!("{error}");
-            record(&app, "Автокопия при закрытии: ошибка");
+        let (done, completion) = std::sync::mpsc::sync_channel(1);
+        let worker_app = app.clone();
+        std::thread::spawn(move || {
+            let result = process(&worker_app, Run::Closing);
+            if let Ok(mut work) = worker_app.state::<AutoBackups>().worker.try_lock() {
+                work.db.take();
+            }
+            let _ = done.send(result);
+        });
+        match completion.recv_timeout(Duration::from_secs(20)) {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                eprintln!("{error}");
+                record(&app, "Автокопия при закрытии: ошибка");
+            }
+            Err(error) => {
+                eprintln!("Closing backup deadline: {error}");
+                crate::diagnostics::event(&app, "ERROR", "closing_backup_timeout", serde_json::json!({}));
+            }
         }
+        crate::settings::close_database(&app);
         app.exit(0);
     });
 }

@@ -7,7 +7,7 @@
 .cars-grid.list { grid-template-columns:1fr;gap:10px; }
 .cars-grid.virtual { display:block; }
 .car-card,.car-skeleton { min-width:0;border:1px solid var(--b);border-radius:20px;background:var(--s);min-height:130px; }
-.car-card { position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;padding:16px 18px;text-align:left;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--t) 6%,transparent);transition:border-color .65s; }
+.car-card { position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;padding:16px 18px;text-align:left;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--t) 6%,transparent);transition:scale .12s var(--ease); }
 .car-card[data-new="true"] { border-color:var(--a); }
 @media (hover:hover) { .car-card:hover { border-color:color-mix(in srgb,var(--a) 60%,var(--b)); } }
 .car-card-top,.car-card-bottom { display:flex;justify-content:space-between;align-items:center;gap:8px; }

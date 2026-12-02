@@ -1,6 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect,useMemo,useRef,useState } from 'react'
 import { Controller,useForm } from 'react-hook-form'
+import { useAppCloseGuard } from '../../app/app-close'
+import { useIntroCascade } from '../../app/intro-motion'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button,Field,Modal,OrderPlate,Toast } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
@@ -48,12 +50,13 @@ export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revis
     ||(sort==='total'?b.total-a.total:sort==='date'?(b.orders[0]?.receivedAt??'').localeCompare(a.orders[0]?.receivedAt??''):0)
     ||a.client.name.localeCompare(b.client.name,'ru')),[entries,query,sort])
   const virtual=filtered.length>75
+  const intro=useIntroCascade('clients',!!entries)
   const rows=useVirtualizer({count:filtered.length,getScrollElement:()=>scroller.current,estimateSize:()=>69,overscan:7,enabled:virtual})
   function saved(message:string){setCreating(false);setSelected(undefined);setNotice(message);refresh(value=>value+1)}
   function row(entry:ClientSummary,index:number){
     const activeVehicles=entry.vehicles.filter(vehicle=>!vehicle.archived)
     return <button className="client-row" key={entry.client.id} onClick={()=>setSelected(entry)}
-      style={{animationDelay:Math.min(index,5)*45+'ms'}} data-animate={!virtual} data-archived={entry.client.archived}>
+      {...(!virtual && intro.row(index))} data-archived={entry.client.archived}>
       <i>{entry.client.name[0]?.toUpperCase()}</i>
       <div><strong>{entry.client.name}</strong><small>{formatPhone(entry.client.phone)} · {activeVehicles.map(vehicle=>formatPlate(vehicle.plate)).join(', ')||copy.noVehicle}</small></div>
       <span className="client-row-meta">{entry.client.archived&&<em>{copy.archived}</em>}{copy.orders(entry.orders.length)}</span>
@@ -61,8 +64,8 @@ export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revis
   }
   return <div className="clients-page">
     <div className="cars-header"><h1>{copy.title}</h1><input className="cars-search" aria-label={copy.searchLabel} placeholder={copy.search}
-      value={query} onChange={event=>{setQuery(event.target.value);scroller.current?.scrollTo(0,0)}}/>
-      <Dropdown label={copy.sortLabel} value={sort} onChange={value=>{setSort(value);scroller.current?.scrollTo(0,0)}}
+      value={query} onChange={event=>{intro.stop();setQuery(event.target.value);scroller.current?.scrollTo(0,0)}}/>
+      <Dropdown label={copy.sortLabel} value={sort} onChange={value=>{intro.stop();setSort(value);scroller.current?.scrollTo(0,0)}}
         options={[{value:'date',label:copy.sortDate},{value:'total',label:copy.sortTotal},{value:'name',label:copy.sortName}]}/>
       <Button onClick={()=>setCreating(true)}>{copy.newClient}</Button></div>
     {error&&<p role="alert" className="order-error">{error}</p>}
@@ -79,10 +82,11 @@ export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revis
 }
 
 function ClientEditor({onClose,onSaved}:{onClose:()=>void;onSaved:()=>void}){
-  const {register,control,handleSubmit,formState:{errors,isSubmitting}}=useForm<ClientFields>({
+  const {register,control,handleSubmit,formState:{errors,isSubmitting,isDirty}}=useForm<ClientFields>({
     resolver:zodResolver(clientFields),defaultValues:{name:'',phone:'',notes:''},mode:'onSubmit',reValidateMode:'onChange',
   })
   const [saveError,setSaveError]=useState('')
+  useAppCloseGuard({ dirty: isDirty, busy: isSubmitting })
   const submit=handleSubmit(async values=>{
     setSaveError('')
     try{await clients.save({...values,phone:normalizePhone(values.phone)});onSaved()}
@@ -106,13 +110,14 @@ function ClientEditor({onClose,onSaved}:{onClose:()=>void;onSaved:()=>void}){
 function ClientCard({entry,onClose,onSaved,onOrder,onNew}:{
   entry:ClientSummary;onClose:()=>void;onSaved:(message:string)=>void;onOrder:(order:OrderSummary)=>void;onNew:(prefill:ClientPrefill)=>void
 }){
-  const {register,control,handleSubmit,formState:{errors,isSubmitting}}=useForm<ClientFields>({
+  const {register,control,handleSubmit,formState:{errors,isSubmitting,isDirty}}=useForm<ClientFields>({
     resolver:zodResolver(clientFields),defaultValues:{name:entry.client.name,phone:formatPhone(entry.client.phone),notes:entry.client.notes},
   })
   const [vehicleEditor,setVehicleEditor]=useState<Vehicle|null|undefined>()
   const [confirm,setConfirm]=useState(false)
   const [error,setError]=useState('')
   const activeVehicles=entry.vehicles.filter(vehicle=>!vehicle.archived)
+  useAppCloseGuard({ dirty: isDirty, busy: isSubmitting })
   const submit=handleSubmit(async values=>{
     setError('')
     try{await clients.save({id:entry.client.id,...values,phone:normalizePhone(values.phone)});onSaved(copy.clientSaved)}
@@ -173,11 +178,12 @@ function VehicleEditor({client,vehicle,orders,onClose,onSaved,onOrder}:{
   client:Client;vehicle?:Vehicle;orders:OrderSummary[];onClose:()=>void;onSaved:(message:string)=>void;onOrder:(order:OrderSummary)=>void
 }){
   const parts=vehicle?.generationId.split('/')??[]
-  const {register,control,setValue,resetField,handleSubmit,watch,formState:{errors,isSubmitting}}=useForm<VehicleFields>({
+  const {register,control,setValue,resetField,handleSubmit,watch,formState:{errors,isSubmitting,isDirty}}=useForm<VehicleFields>({
     resolver:zodResolver(vehicleFields),defaultValues:{brandId:parts[0]??'',modelId:parts.length>1?parts.slice(0,2).join('/'):'',
       generationId:vehicle?.generationId??'',plate:vehicle?formatPlate(vehicle.plate):'',notes:vehicle?.notes??''},
   })
   const brandId=watch('brandId')||undefined
+  useAppCloseGuard({ dirty: isDirty, busy: isSubmitting })
   const modelId=watch('modelId')||undefined
   const brands=useCatalogOptions(null)
   const models=useCatalogOptions(brandId)

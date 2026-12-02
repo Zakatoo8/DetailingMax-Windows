@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use tauri::Manager;
 
 mod appointments;
+mod app_close;
 mod auto_backups;
 mod backup;
 mod customer_directory;
@@ -84,6 +85,7 @@ fn main() {
         }))
         .manage(AtomicU8::new(0))
         .manage(settings::Settings::default())
+        .manage(app_close::CloseGuard::default())
         .manage(auto_backups::AutoBackups::default())
         .manage(diagnostics::Diagnostics::default())
         .plugin(tauri_plugin_dialog::init())
@@ -106,7 +108,7 @@ fn main() {
                     }
                     tauri::WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
-                        auto_backups::close(window.app_handle().clone());
+                        app_close::request(window.app_handle());
                     }
                     _ => {}
                 }
@@ -114,6 +116,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             settings::get_welcome_name,
+            app_close::enable_close_guard,
+            app_close::confirm_app_close,
             settings::get_setting,
             repositories::list_clients,
             repositories::find_client_by_phone,
@@ -123,6 +127,7 @@ fn main() {
             repositories::list_orders,
             repositories::get_order,
             new_order::create_order,
+            new_order::store_order_draft,
             order_workspace::list_order_summaries,
             order_workspace::read_order_details,
             order_workspace::update_order,

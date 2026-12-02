@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Field } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
+import { useAppCloseGuard } from '../../app/app-close'
 import { ChevronDown, Wallet } from 'lucide-react'
 import { ru } from '../../i18n/ru'
 import { formatMoney, parseMoney } from '../../lib/money'
@@ -17,6 +18,7 @@ export function Payments({ kind, id, total }: { kind: Kind; id: number; total: n
   const [error, setError] = useState('')
   const busy = useRef(false)
   const [saving,setSaving] = useState(false)
+  useAppCloseGuard({ dirty: amount.trim() !== '', busy: saving })
   const paid = items?.reduce((sum,item)=>sum+item.amount,0) ?? 0
   const remaining = total===null ? null : Math.max(0,total-paid)
   useEffect(()=>{

@@ -3,6 +3,41 @@
   StrCpy $DeleteAppDataCheckboxState 0
 !macroend
 !include nsDialogs.nsh
+
+!macro DmWaitForClosedApp PATH
+  ${If} ${FileExists} "${PATH}"
+    Push $7
+    Push $8
+    Push $9
+    Push $R4
+    ${Do}
+      StrCpy $R4 0
+      System::Call 'RstrtMgr::RmStartSession(*i .r7, i 0, w)i .r8'
+      ${If} $8 == 0
+        System::Call 'RstrtMgr::RmRegisterResources(i r7, i 1, *w "${PATH}", i 0, p 0, i 0, p 0)i .r8'
+        ${If} $8 == 0
+          System::Call 'RstrtMgr::RmGetList(i r7, *i .r9, *i 0, p 0, *i 0)i .r8'
+          ${If} $8 == 0
+          ${AndIf} $9 == 0
+            StrCpy $R4 1
+          ${EndIf}
+        ${EndIf}
+        System::Call 'RstrtMgr::RmEndSession(i r7)'
+      ${EndIf}
+      ${If} $R4 == 1
+        ${ExitDo}
+      ${EndIf}
+      IfSilent +2 0
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Закройте DetailingMax и повторите операцию." IDRETRY +3
+      SetErrorLevel 23
+      Quit
+    ${Loop}
+    Pop $R4
+    Pop $9
+    Pop $8
+    Pop $7
+  ${EndIf}
+!macroend
 !define MUI_BGCOLOR "F7F7F6"
 !define MUI_TEXTCOLOR "141414"
 

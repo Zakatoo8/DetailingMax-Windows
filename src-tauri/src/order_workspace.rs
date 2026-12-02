@@ -612,8 +612,19 @@ mod tests {
     }
 }
 
-fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<bool> {
+#[derive(Debug, PartialEq, Eq)]
+enum Removal { Removed, Missing, Paid }
+
+fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<Removal> {
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    let paid: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM customer_payments WHERE order_id=?1)",
+        [id],
+        |row| row.get(0),
+    )?;
+    if paid {
+        return Ok(Removal::Paid);
+    }
     let saved = tx.execute(
         "INSERT INTO order_deletions(order_id,actor,snapshot)
          SELECT o.id,coalesce((SELECT value FROM settings WHERE key='user_name'),'Владелец'),
@@ -626,7 +637,7 @@ fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<bool> {
          FROM orders o WHERE o.id=?1", [id],
     )?;
     if saved == 0 {
-        return Ok(false);
+        return Ok(Removal::Missing);
     }
     for item in items(&tx, id)? {
         if item.source == "stock" {
@@ -635,26 +646,15 @@ fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<bool> {
     }
     tx.execute("DELETE FROM orders WHERE id=?1", [id])?;
     tx.commit()?;
-    Ok(true)
+    Ok(Removal::Removed)
 }
 
 #[tauri::command]
 pub async fn delete_order(app: AppHandle, id: i64) -> Result<(), String> {
-    let paid = crate::inventory::run(app.clone(), move |db| {
-        db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM customer_payments WHERE order_id=?1)",
-            [id],
-            |r| r.get::<_, bool>(0),
-        )
-    })
-    .await?;
-    if paid {
-        return Err("У заказа уже есть оплаты. Удаление недоступно.".into());
-    }
-    if crate::inventory::run(app, move |db| remove_order(db, id)).await? {
-        Ok(())
-    } else {
-        Err("Заказ уже удалён или не найден.".into())
+    match crate::inventory::run(app, move |db| remove_order(db, id)).await? {
+        Removal::Removed => Ok(()),
+        Removal::Paid => Err("У заказа уже есть оплаты. Удаление недоступно.".into()),
+        Removal::Missing => Err("Заказ уже удалён или не найден.".into()),
     }
 }
 
@@ -674,9 +674,14 @@ mod deletion_tests {
           INSERT INTO order_items(order_id,kind,product_id,name,default_price,price,quantity)
             VALUES(1,'product',1,'Товар',0,0,2);
           INSERT INTO appointments(starts_at,duration_minutes,client_id,vehicle_id,order_id)
-            VALUES('2026-11-29T09:00:00Z',60,1,1,1);").unwrap();
-        assert!(remove_order(&db, 1).unwrap());
-        assert!(!remove_order(&db, 1).unwrap());
+            VALUES('2026-11-29T09:00:00Z',60,1,1,1);
+          INSERT INTO customer_payments(order_id,amount,method) VALUES(1,1,'cash');").unwrap();
+        assert_eq!(remove_order(&db, 1).unwrap(), Removal::Paid);
+        assert_eq!(db.query_row("SELECT stock FROM products", [], |row| row.get::<_, i64>(0)).unwrap(), -1);
+        assert_eq!(db.query_row("SELECT count(*) FROM order_deletions", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+        db.execute("DELETE FROM customer_payments", []).unwrap();
+        assert_eq!(remove_order(&db, 1).unwrap(), Removal::Removed);
+        assert_eq!(remove_order(&db, 1).unwrap(), Removal::Missing);
         let result: (i64, Option<i64>, i64) = db
             .query_row(
                 "SELECT (SELECT stock FROM products),order_id,

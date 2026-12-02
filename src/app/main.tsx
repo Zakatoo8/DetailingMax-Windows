@@ -1,5 +1,6 @@
 import { MotionConfig } from 'motion/react'
 import { AppMotionPreference } from './motion-preference'
+import { AppClose } from './app-close'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -28,7 +29,7 @@ function App() {
     const saved = localStorage.getItem('theme')
     return saved === 'light' || saved === 'dark' ? saved : 'system'
   })
-  const [reduced, setReduced] = useState(false)
+  const [reduced, setReduced] = useState(() => localStorage.getItem('reduced_motion') === '1')
   useEffect(() => {
     if (!isTauri()) return
     let live = true
@@ -36,6 +37,7 @@ function App() {
       if (!live) return
       if (theme === 'light' || theme === 'dark' || theme === 'system') setPreference(theme)
       setReduced(motion === '1')
+      localStorage.setItem('reduced_motion', motion === '1' ? '1' : '0')
     }, console.error)
     return () => { live = false }
   }, [])
@@ -54,6 +56,7 @@ function App() {
     if (isTauri()) void setSetting('theme', next).catch(console.error)
   }
   function changeReduced(next: boolean) {
+    localStorage.setItem('reduced_motion', next ? '1' : '0')
     setReduced(next)
     if (isTauri()) void setSetting('reduced_motion', next ? '1' : '0').catch(console.error)
   }
@@ -69,6 +72,7 @@ function App() {
     </header>
     {import.meta.env.DEV && location.pathname === '/dev' ? <Gallery /> : <Workspace theme={preference} onTheme={changeTheme} reduced={reduced}
       onReduced={changeReduced} onToggleTheme={toggle} />}
+    <AppClose />
   </MotionConfig></AppMotionPreference.Provider>
 }
 

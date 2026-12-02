@@ -1,7 +1,7 @@
 import { useAppReducedMotion } from '../../app/motion-preference'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as ToggleGroup from '@radix-ui/react-toggle-group'
-import { motion } from 'motion/react'
+import { motion, usePresence } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { track } from '../../lib/track'
@@ -35,29 +35,37 @@ export const Field = forwardRef<HTMLInputElement, ComponentProps<'input'> & { la
     return <label className="field"><span>{label}</span><input {...props} ref={ref} /></label>
   },
 )
-export function Modal({ open, onChange, title, children, className, onEscapeKeyDown, closeHint, onCloseContextMenu }: {
+export function Modal({ open, onChange, title, children, className, onEscapeKeyDown, closeHint, onCloseContextMenu, hideClose }: {
   open: boolean, onChange: (open: boolean) => void, title: string, children: ReactNode
   className?: string
   onEscapeKeyDown?: ComponentProps<typeof Dialog.Content>['onEscapeKeyDown']
   closeHint?: string
   onCloseContextMenu?: () => void
+  hideClose?: boolean
 }) {
+  const [present, finishExit] = usePresence()
+  const reduced = useAppReducedMotion()
   useEffect(() => {
-    if (!open) return
+    if (present || !finishExit) return
+    const timer = setTimeout(finishExit, reduced ? 0 : 170)
+    return () => clearTimeout(timer)
+  }, [present, finishExit, reduced])
+  useEffect(() => {
+    if (!open || !present) return
     track('dialog_open')
     return () => track('dialog_close')
-  },[open])
-  return <Dialog.Root open={open} onOpenChange={onChange}><Dialog.Portal>
+  },[open,present])
+  return <Dialog.Root open={open && present} onOpenChange={onChange}><Dialog.Portal>
     <Dialog.Overlay className="veil" />
     <Dialog.Content className={className ? 'modal ' + className : 'modal'} aria-describedby={undefined} onEscapeKeyDown={onEscapeKeyDown}
       onInteractOutside={event => {
         if (event.target instanceof Element && event.target.closest('.titlebar, .ui-select-menu')) event.preventDefault()
       }}>
       <Dialog.Title>{title}</Dialog.Title>
-      <Dialog.Close className="close" aria-label={ru.close} title={closeHint} onContextMenu={onCloseContextMenu ? event => {
+      {!hideClose && <Dialog.Close className="close" aria-label={ru.close} title={closeHint} onContextMenu={onCloseContextMenu ? event => {
         event.preventDefault()
         onCloseContextMenu()
-      } : undefined}><X size={18} strokeWidth={1.5} /></Dialog.Close>
+      } : undefined}><X size={18} strokeWidth={1.5} /></Dialog.Close>}
       {children}
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>
@@ -100,7 +108,7 @@ export function Dock({ active, onChange, onAdd, animated = false }: { active: Ta
   }, [active, moving])
   return <nav ref={nav} className="dock" data-animated={moving && !!target}>
     {moving && target && <motion.span className="dock-selection" aria-hidden="true"
-      initial={false} animate={target} transition={{ duration: .28, ease: [.2, .8, .2, 1] }} />}
+      initial={false} animate={target} transition={{ type: 'spring', stiffness: 500, damping: 42, mass: .85 }} />}
     {tabs.map((tab, index) => <div className="dock-item" key={tab}>
       {index === 2 && <button className="plus" aria-label={ru.add} onClick={onAdd}><Plus size={20} strokeWidth={1.5} /></button>}
       <button aria-label={ru[tab]} aria-current={active === tab ? 'page' : undefined} onClick={() => onChange(tab)}>

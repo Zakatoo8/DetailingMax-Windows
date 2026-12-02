@@ -1,5 +1,6 @@
 import { Payments } from '../payments/Payments'
 import { useEffect, useRef, useState } from 'react'
+import { useAppCloseGuard } from '../../app/app-close'
 import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
 import type { PurchaseStatus } from '../../db/inventory'
 import { orders, type OrderSummary } from '../../db/orders'
@@ -26,16 +27,20 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
+  const originalItems = useRef('')
+  useAppCloseGuard({ busy: saving, dirty: note !== order.note || (items !== undefined && JSON.stringify(items) !== originalItems.current) })
   useEffect(() => {
     let alive = true
     orders.details(order.id).then(result => {
       if (!alive) return
-      setItems(result.items.map(item => ({
+      const loaded = result.items.map(item => ({
         itemId:item.id, originalName:item.name, id:item.sourceId, source:item.source, name:item.name, defaultPrice:item.defaultPrice,
         quantity:item.quantity, completed:item.completed, priceText:formatMoneyNumber(item.price),
         purchaseStatus:item.purchaseStatus ?? undefined,
         stock:item.stock === null ? undefined : item.stock+item.quantity,
-      })))
+      }))
+      originalItems.current = JSON.stringify(loaded)
+      setItems(loaded)
       setRevision(result.revision)
     }, () => { if (alive) setError(copy.detailError) })
     return () => { alive = false }

@@ -6,6 +6,7 @@ using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -62,6 +63,8 @@ internal sealed class InstallerWindow : Form
     private readonly ProgressStrip progress;
     private string destination;
     private bool busy, installed;
+    private bool restartAfterInstall;
+    private CancellationTokenSource closingWait;
 
     public InstallerWindow(bool previewFresh = false)
     {
@@ -109,6 +112,7 @@ internal sealed class InstallerWindow : Form
         secondary.Click += delegate
         {
             if (installed) { Close(); return; }
+            if (closingWait != null) { closingWait.Cancel(); return; }
             using (var dialog = new FolderBrowserDialog())
             {
                 dialog.Description = "Выберите папку, в которой создать папку DetailingMax.";
@@ -189,32 +193,47 @@ internal sealed class InstallerWindow : Form
     private async Task Install()
     {
         if (busy) return;
-        var ownId = Process.GetCurrentProcess().Id;
-        bool applicationOpen = false;
-        foreach (var process in Process.GetProcessesByName("detailingmax"))
-        {
-            using (process)
-                if (process.Id != ownId) applicationOpen = true;
-        }
-        if (applicationOpen)
-        {
-            ShowError("Закройте DetailingMax и нажмите «Повторить».");
-            return;
-        }
+        bool updating = File.Exists(Path.Combine(destination, "detailingmax.exe"));
         busy = true;
         primary.Enabled = secondary.Enabled = close.Enabled = false;
         pathLabel.Visible = false;
         progress.Visible = true;
-        step.Text = "УСТАНОВКА  /  02";
-        heading.Text = "Устанавливаем";
-#if COMPACT_INSTALLER
-        description.Text = "Устанавливаем приложение. При необходимости скачиваем WebView2 с сайта Microsoft.";
-#else
-        description.Text = "Устанавливаем приложение и проверяем встроенный WebView2. Интернет не нужен.";
-#endif
         try
         {
             var folder = destination;
+            if (updating)
+            {
+                var target = Path.GetFullPath(Path.Combine(folder, "detailingmax.exe"));
+                Version version;
+                bool handlesDrafts = Version.TryParse(FileVersionInfo.GetVersionInfo(target).ProductVersion, out version)
+                    && version >= new Version(0, 2, 1);
+                step.Text = "УСТАНОВКА  /  ПРОВЕРКА";
+                heading.Text = "Закрываем DetailingMax";
+                description.Text = handlesDrafts
+                    ? "Завершите редактирование в DetailingMax, если появится запрос."
+                    : "Сохраните изменения и закройте предыдущую версию. Мастер продолжит автоматически.";
+                secondary.Text = "Отменить";
+                secondary.Visible = secondary.Enabled = true;
+                closingWait = new CancellationTokenSource();
+                var token = closingWait.Token;
+                try
+                {
+                    if (await Task.Run(() => WaitForApplication(target, handlesDrafts, token))) restartAfterInstall = true;
+                }
+                finally
+                {
+                    closingWait.Dispose();
+                    closingWait = null;
+                    secondary.Visible = secondary.Enabled = false;
+                }
+            }
+            step.Text = "УСТАНОВКА  /  02";
+            heading.Text = "Устанавливаем";
+#if COMPACT_INSTALLER
+            description.Text = "Устанавливаем приложение. При необходимости скачиваем WebView2 с сайта Microsoft.";
+#else
+            description.Text = "Устанавливаем приложение и проверяем встроенный WebView2. Интернет не нужен.";
+#endif
             await Task.Run(() => RunPayload(folder));
             destination = ReadInstalledPath() ?? destination;
             if (!File.Exists(Path.Combine(destination, "detailingmax.exe")))
@@ -227,12 +246,49 @@ internal sealed class InstallerWindow : Form
             secondary.Text = "Закрыть";
             secondary.Visible = true;
         }
+        catch (OperationCanceledException) { ShowError("Обновление отменено."); }
         catch (Exception error) { ShowError(error.Message); }
         finally
         {
             progress.Visible = false;
             busy = false;
             primary.Enabled = secondary.Enabled = close.Enabled = true;
+        }
+        if (installed && restartAfterInstall)
+        {
+            try { Process.Start(Path.Combine(destination, "detailingmax.exe")); Close(); }
+            catch (Exception) { ShowError("Не удалось открыть DetailingMax. Запустите его из меню «Пуск»."); }
+        }
+    }
+
+    private static bool WaitForApplication(string target, bool handlesDrafts, CancellationToken token)
+    {
+        var deadline = Stopwatch.StartNew();
+        bool found = false;
+        var requested = new System.Collections.Generic.HashSet<int>();
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            bool running = false;
+            foreach (var process in Process.GetProcessesByName("detailingmax"))
+                using (process)
+                {
+                    try
+                    {
+                        if (!String.Equals(process.MainModule.FileName, target, StringComparison.OrdinalIgnoreCase)) continue;
+                        running = found = true;
+                        if (handlesDrafts && !requested.Contains(process.Id) && process.CloseMainWindow())
+                            requested.Add(process.Id);
+                    }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
+            if (!running) return found;
+            if (deadline.Elapsed >= TimeSpan.FromSeconds(45))
+                throw new IOException(handlesDrafts
+                    ? "DetailingMax ещё открыт. Завершите редактирование, затем нажмите «Повторить»."
+                    : "Сохраните изменения и закройте предыдущую версию DetailingMax, затем нажмите «Повторить».");
+            token.WaitHandle.WaitOne(200);
         }
     }
 
@@ -286,6 +342,7 @@ internal sealed class InstallerWindow : Form
             using (var runner = Process.Start(settings))
             {
                 runner.WaitForExit();
+                if (runner.ExitCode == 23) throw new IOException("DetailingMax ещё открыт. Закройте приложение и нажмите «Повторить».");
                 if (runner.ExitCode != 0) throw new IOException("Установка завершилась ошибкой (код " + runner.ExitCode + ").");
             }
         }
@@ -334,7 +391,7 @@ internal sealed class PaintedButton : Button
 
 internal sealed class ProgressStrip : Control
 {
-    private readonly Timer timer = new Timer { Interval = 20 };
+    private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 20 };
     private int position;
 
     public ProgressStrip()

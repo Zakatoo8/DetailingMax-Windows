@@ -1,4 +1,5 @@
 import { SupplierBatches } from './SupplierBatches'
+import { useIntroCascade } from '../../app/intro-motion'
 import { ShoppingBasket } from 'lucide-react'
 import { useEffect,useMemo,useRef,useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -71,6 +72,7 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
   const data=useMemo(()=>stock.filter(item=>(!category||item.category===category)&&matches(query,
     item.name+' '+item.category)),[stock,category,query])
   const virtual=data.length>75
+  const intro=useIntroCascade('stock',stockTab&&!loading)
   const rows=useVirtualizer({count:data.length,getScrollElement:()=>scroller.current, estimateSize:()=>65,overscan:8,enabled:virtual})
   async function act(action:()=>Promise<void>){
     try{await action();refresh(n=>n+1)}
@@ -105,7 +107,7 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
     }
   }
   function render(item:Product,index:number){
-    return <div className="inventory-row" data-animate={!virtual} key={item.id} style={{animationDelay:Math.min(index,5)*50+'ms'}}>
+    return <div className="inventory-row" key={item.id} {...(!virtual && intro.row(index))}>
       <div><strong><button onClick={()=>setEditor(item)}>{item.name}</button></strong><small>{item.category}</small></div>
       <div className="inventory-quantity"><button onClick={()=>void act(()=>inventory.adjust(item.id,-1))} aria-label={'Уменьшить остаток: '+item.name}>−</button>
         <span>{item.stock}</span><button onClick={()=>void act(()=>inventory.adjust(item.id,1))} aria-label={'Увеличить остаток: '+item.name}>+</button></div>
@@ -146,8 +148,8 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
     </div>}
     {stockTab&&<div className="inventory-controls">
       <input className="cars-search" aria-label="Поиск товаров" placeholder="Поиск по названию или артикулу" value={query}
-        onChange={event=>{setQuery(event.target.value);scroller.current?.scrollTo(0,0)}}/>
-      <Dropdown label="Категория" value={category} onChange={value=>{setCategory(value);scroller.current?.scrollTo(0,0)}}
+        onChange={event=>{intro.stop();setQuery(event.target.value);scroller.current?.scrollTo(0,0)}}/>
+      <Dropdown label="Категория" value={category} onChange={value=>{intro.stop();setCategory(value);scroller.current?.scrollTo(0,0)}}
         options={[{value:'',label:'Все категории'},...categories.map(value=>({value,label:value}))]}/>
     </div>}
     {error&&<p role="alert" className="order-error">{error}</p>}

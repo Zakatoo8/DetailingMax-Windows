@@ -362,6 +362,15 @@ Function PageLeaveReinstall
   ${EndIf}
 
   reinst_uninstall:
+    ${If} $WixMode = 1
+      ReadRegStr $4 HKLM "$R6" "InstallLocation"
+    ${Else}
+      ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+    ${EndIf}
+    ${If} $4 == ""
+      StrCpy $4 $INSTDIR
+    ${EndIf}
+    !insertmacro DmWaitForClosedApp "$4\${MAINBINARYNAME}.exe"
     HideWindow
     ClearErrors
 
@@ -673,7 +682,7 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro DmWaitForClosedApp "$INSTDIR\${MAINBINARYNAME}.exe"
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -810,7 +819,7 @@ Section Uninstall
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro DmWaitForClosedApp "$INSTDIR\${MAINBINARYNAME}.exe"
 
   ; Delete the app directory and its content from disk
   ; Copy main executable

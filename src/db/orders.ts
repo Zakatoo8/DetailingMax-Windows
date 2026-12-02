@@ -7,6 +7,7 @@ export interface CreateOrderInput {
   phone: string
   plate: string
   generationId: string
+  draftKey?: string
   items: Array<{ source: 'service' | 'stock' | 'special' | 'custom'; id: number; name?: string; quantity: number; price: number; completed: boolean }>
 }
 

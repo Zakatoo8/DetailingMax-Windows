@@ -5,25 +5,31 @@ import { resolve, join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { setTimeout as wait } from 'node:timers/promises'
+import { DatabaseSync } from 'node:sqlite'
 const root = await mkdtemp(join(tmpdir(), 'dm-e2e-'))
-const port = await new Promise((resolvePort, reject)=>{
+const freePort = () => new Promise((resolvePort, reject)=>{
   const srv=createServer().once('error',reject).listen(0,'127.0.0.1',()=>{
     const address=srv.address(); srv.close(()=>resolvePort(address.port))
   })
 })
 const executable=resolve(process.argv[2]??'src-tauri/target/debug/detailingmax.exe')
 let app
-try {
-  app=spawn(executable,[],{
-    env:{...process.env,DETAILINGMAX_TEST_DATA:join(root,'db'),WEBVIEW2_USER_DATA_FOLDER:join(root,'webview'),
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port},
-    stdio:'ignore', windowsHide:true,
-  })
-} catch (error) {
-  throw new Error('Unable to launch '+executable,{cause:error})
-}
+let port
 let launchError
-app.once('error', error=>{launchError=error})
+async function launch() {
+  launchError = undefined
+  port = await freePort()
+  try {
+    app=spawn(executable,[],{
+      env:{...process.env,DETAILINGMAX_TEST_DATA:join(root,'db'),WEBVIEW2_USER_DATA_FOLDER:join(root,'webview'),
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port},
+      stdio:'ignore', windowsHide:true,
+    })
+  } catch (error) {
+    throw new Error('Unable to launch '+executable,{cause:error})
+  }
+  app.once('error', error=>{launchError=error})
+}
 let socket
 async function getPage(){
   for(let i=0;i<60;i++){
@@ -39,15 +45,19 @@ async function getPage(){
   throw Error('Test WebView did not expose a page')
 }
 try {
-  socket=new WebSocket((await getPage()).webSocketDebuggerUrl)
-  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})})
   let serial=0
   const pending=new Map()
-  socket.onmessage=({data})=>{
-    const message=JSON.parse(data)
-    const pair=pending.get(message.id)
-    if(pair){pending.delete(message.id);if(message.error)pair.reject(message.error);else pair.resolve(message.result)}
+  async function connect() {
+    await launch()
+    socket=new WebSocket((await getPage()).webSocketDebuggerUrl)
+    await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})})
+    socket.onmessage=({data})=>{
+      const message=JSON.parse(data)
+      const pair=pending.get(message.id)
+      if(pair){pending.delete(message.id);if(message.error)pair.reject(message.error);else pair.resolve(message.result)}
+    }
   }
+  await connect()
   function cdp(method,params={}){
     const id=++serial
     const task=new Promise((resolve,reject)=>pending.set(id,{resolve,reject}))
@@ -104,6 +114,15 @@ try {
   await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
   await evaluate("document.querySelector('#user-name')?.form?.requestSubmit()")
   await until("document.querySelectorAll('.car-card').length === 2")
+  assert.ok(await evaluate(`new Promise(resolve=>{
+    const timer=setTimeout(()=>resolve(false),1500)
+    document.addEventListener('securitypolicyviolation',event=>{
+      if(event.effectiveDirective.startsWith('script-src')&&event.blockedURI==='inline'){clearTimeout(timer);resolve(!window.qaInlineExecuted)}
+    },{once:true})
+    const denied=document.createElement('script')
+    denied.text='window.qaInlineExecuted=true'
+    document.head.append(denied)
+  })`))
   assert.equal(await evaluate("document.querySelector('.order-registration-region').textContent"),'77')
   assert.ok(await evaluate("!document.querySelector('.order-registration-country')"))
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Список').click()")
@@ -248,7 +267,7 @@ try {
     await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
     await until("!!document.querySelector('.ui-select-menu[data-state=open]')")
     const duration=await evaluate("parseFloat(getComputedStyle(document.querySelector('.ui-select-menu')).animationDuration)")
-    assert.ok(reduced ? duration < .001 : duration >= .15)
+    assert.ok(reduced ? duration < .001 : duration >= .12 && duration <= .18)
     await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
     await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
     await until("!document.querySelector('.ui-select-menu')")
@@ -270,8 +289,45 @@ try {
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Список').click()")
   await until("!!document.querySelector('.cars-grid.list')")
   assert.ok(await evaluate("parseFloat(getComputedStyle(document.querySelector('.cars-grid.list')).animationDuration)")<.001)
-  console.log('E2E passed: XLSX links, retained and cleared draft, payment dropdown, combined cart, purchase history, receipt, stock, statistics, 50-line order, both themes, hover controls and calendar.')
+  await evaluate("document.querySelector('.car-card').click()")
+  await until("!!document.querySelector('.order-meta textarea')")
+  await evaluate("document.querySelector('.order-meta textarea').focus()")
+  await cdp('Input.insertText',{text:'Несохранённая заметка'})
+  await evaluate("document.querySelector('.titlebar button:last-child').click()")
+  await until("document.querySelector('.app-close-modal')?.textContent.includes('Есть несохранённые изменения')")
+  await evaluate("document.querySelector('.app-close-modal .btn.ghost').click()")
+  await until("!document.querySelector('.app-close-modal')")
+  assert.equal(await evaluate("document.querySelector('.order-meta textarea').value"),'Несохранённая заметка')
+  await evaluate("document.querySelector('.order-detail-modal .close').click()")
+  await until("!document.querySelector('.order-detail-modal')")
+  await evaluate(openDraft)
+  await until("!!document.querySelector("+JSON.stringify(draftInput)+")")
+  await evaluate("document.querySelector("+JSON.stringify(draftInput)+").focus()")
+  await cdp('Input.insertText',{text:'Черновик после перезапуска'})
+  await evaluate("document.querySelector('.titlebar button:last-child').click()")
+  const deadline=Date.now()+25000
+  while (app.exitCode===null && Date.now()<deadline) await wait(100)
+  assert.equal(app.exitCode,0,'The protected close did not finish in time')
+  socket.close()
+  const db=new DatabaseSync(join(root,'db','detailingmax.sqlite3'),{readOnly:true})
+  try {
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+    const draft=db.prepare("SELECT value FROM settings WHERE key='draft:new-order:default'").get()
+    assert.equal(JSON.parse(draft.value).fields.name,'Черновик после перезапуска')
+  } finally { db.close() }
+  await connect()
+  await until("!!document.querySelector('#user-name')")
+  await evaluate("document.querySelector('#user-name').focus()")
+  await cdp('Input.insertText',{text:'Тест'})
+  await evaluate("document.querySelector('#user-name').form.requestSubmit()")
+  await until("!!document.querySelector('.dock .plus')")
+  await evaluate(openDraft)
+  await until("document.querySelector("+JSON.stringify(draftInput)+")?.value === 'Черновик после перезапуска'")
+  await evaluate(draftClose+".dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))")
+  await until("!document.querySelector('.new-order-form')")
+  assert.equal(await invoke('get_setting',{key:'draft:new-order:default'}),null)
+  console.log('E2E passed: orders, payments, supplier cart, stock, XLSX, calendar, statistics, themes, animations, CSP, protected close and draft restart.')
 } finally {
   socket?.close()
-  app.kill()
+  app?.kill()
 }

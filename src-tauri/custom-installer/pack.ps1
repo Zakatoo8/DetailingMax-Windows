@@ -1,5 +1,5 @@
 param(
-    [string]$Payload = 'src-tauri\target\release\bundle\nsis\DetailingMax_0.2.0_x64-setup.exe',
+    [string]$Payload = '',
     [string]$Destination = '',
     [switch]$Compact
 )
@@ -7,6 +7,10 @@ $ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $source = (Resolve-Path 'src-tauri\custom-installer\Installer.cs').Path
 $icon = (Resolve-Path 'src-tauri\icons\icon.ico').Path
+$version = (Get-Content 'src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
+if ([string]::IsNullOrWhiteSpace($Payload)) {
+    $Payload = "src-tauri\target\release\bundle\nsis\DetailingMax_${version}_x64-setup.exe"
+}
 $payloadPath = (Resolve-Path -LiteralPath $Payload).Path
 if ([string]::IsNullOrWhiteSpace($Destination)) {
     $variant = if ($Compact) { 'Online' } else { 'Offline' }

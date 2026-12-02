@@ -1,4 +1,5 @@
 import { invoke } from '../../lib/track'
+import { useIntroCascade } from '../../app/intro-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button, Modal, Toast } from '../../components/ui'
@@ -85,6 +86,7 @@ export function SupplierCatalog({ items, query, onQuery, loading }: {
     return catalogRows(items.filter(item => (active === null || category(item) === active) && matches(item)))
   }, [items, active, query])
   const virtual = rows.length > 50
+  const intro = useIntroCascade('supplier', !loading)
   const list = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -94,6 +96,7 @@ export function SupplierCatalog({ items, query, onQuery, loading }: {
     enabled: virtual,
   })
   function choose(next: string | null) {
+    intro.stop()
     setSection(next)
     onQuery('')
     scroller.current?.scrollTo(0, 0)
@@ -107,8 +110,7 @@ export function SupplierCatalog({ items, query, onQuery, loading }: {
       </div>
     }
     const { item } = row
-    return <div className="supplier-item" data-animate={index < 10}
-      style={{ animationDelay: Math.min(index, 5) * 45 + 'ms' }}>
+    return <div className="supplier-item" {...(!virtual && intro.row(index))}>
       <button type="button" className="supplier-item-name" title={item.name}
         data-link={!!item.sourceUrl} onClick={() => {
           setLinkError(false)
@@ -124,7 +126,7 @@ export function SupplierCatalog({ items, query, onQuery, loading }: {
   return <>
     <div className="inventory-controls supplier-search">
       <input className="cars-search" aria-label={copy.search} placeholder={copy.searchHint} value={query}
-        onChange={event => { onQuery(event.target.value); scroller.current?.scrollTo(0, 0) }}/>
+        onChange={event => { intro.stop(); onQuery(event.target.value); scroller.current?.scrollTo(0, 0) }}/>
     </div>
     {counts.size > 0 && <nav className="supplier-chips" aria-label={copy.sections}>
       <button type="button" aria-pressed={active === null} onClick={() => choose(null)}>{copy.all}<small>{items.length}</small></button>

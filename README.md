@@ -47,24 +47,14 @@ npm run tauri build -- --bundles nsis
 - [Бета 0.2.0](REPORT-этап-10.md)
 - [Прайс поставщика и проверка замены](REPORT-этап-11.md)
 
-### Автономный EXE для заказчика
+### Автономный и компактный EXE
 
-Соберите внутренний автономный пакет и упакуйте его в собственный графический мастер:
-
-```powershell
-npm run tauri build -- --config src-tauri/tauri.offline.conf.json
-pwsh -NoProfile -File src-tauri/custom-installer/pack.ps1
-```
-
-Передавайте только `src-tauri/target/customer/Offline/DetailingMax.exe`. Мастер Windows Forms показывает собственные экраны, проверяет SHA-256 встроенного пакета и запускает NSIS скрыто. Встроенный WebView2 не требует скачивания. Сборка мастера использует компилятор .NET Framework из Windows. Управление существующей установкой сохраняет путь из реестра.
-
-### Компактный EXE
-
-После упаковки автономного файла соберите компактный внутренний пакет и оберните его тем же мастером:
+Соберите обе версии одним вызовом из корня проекта:
 
 ```powershell
-npm run tauri bundle -- --bundles nsis
-pwsh -NoProfile -File src-tauri/custom-installer/pack.ps1 -Compact
+npm run release
 ```
 
-Для компьютера с интернетом можно передать `src-tauri/target/customer/Online/DetailingMax.exe`. Само приложение входит в EXE. Если WebView2 уже установлен, сеть не используется. Если его нет, мастер скачает установщик WebView2 с сайта Microsoft. Автономный файл остаётся в папке Offline. Выдавайте один вариант на компьютер.
+В `src-tauri/target/customer/<версия>` появятся `DetailingMax-<версия>-offline-setup.exe`, `DetailingMax-<версия>-online-setup.exe`, контрольные суммы SHA-256 и `RELEASE.txt`. Автономный установщик включает WebView2. Компактный получает WebView2 при необходимости. Проверить файл можно командой `Get-FileHash -Algorithm SHA256` и сравнением с соответствующим `.sha256`.
+
+При переходе с версии до 0.2.1 сначала сохраните изменения и закройте приложение. Начиная с 0.2.1 мастер запрашивает штатное закрытие у открытой копии по пути её установки. При обновлении существующая папка установки берётся из реестра.

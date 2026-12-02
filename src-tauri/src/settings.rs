@@ -1,15 +1,45 @@
 use rusqlite::{params, Connection, OptionalExtension};
-use std::{path::Path, sync::Mutex};
+use std::{path::Path, sync::{Mutex, atomic::{AtomicBool, Ordering}}};
 use tauri::{AppHandle, Manager};
 
 #[derive(Default)]
-pub struct Settings(Mutex<Option<Connection>>);
+pub struct Settings {
+    connection: Mutex<Option<Connection>>,
+    closed: AtomicBool,
+}
+
+#[derive(Debug)]
+struct PreMigrationBackupError;
+impl std::fmt::Display for PreMigrationBackupError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Не удалось создать копию перед обновлением базы. Проверьте свободное место и доступ к папке Backups.")
+    }
+}
+impl std::error::Error for PreMigrationBackupError {}
 
 pub(crate) fn open(path: &Path) -> Result<Connection, Box<dyn std::error::Error + Send + Sync>> {
     std::fs::create_dir_all(path)?;
     let mut db = Connection::open(path.join("detailingmax.sqlite3"))?;
     db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
+    let version: u32 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let has_schema: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%')",
+        [],
+        |row| row.get(0),
+    )?;
+    let needs_backup = has_schema && version < crate::migrations::LATEST;
+    if needs_backup {
+        crate::backup::before_migration(&db, path, version).map_err(|error| {
+            eprintln!("Pre-migration backup: {error}");
+            PreMigrationBackupError
+        })?;
+    }
     crate::migrations::migrate(&mut db)?;
+    if needs_backup {
+        if let Err(error) = crate::backup::rotate_migration_backups(path) {
+            eprintln!("Migration backup rotation: {error}");
+        }
+    }
     Ok(db)
 }
 
@@ -18,6 +48,20 @@ pub(crate) fn with_db<T>(
     operation: impl FnOnce(&Connection) -> rusqlite::Result<T>,
 ) -> Result<T, String> {
     with_db_mut(app, |db| operation(db))
+}
+
+pub(crate) fn close_database(app: &AppHandle) {
+    let state = app.state::<Settings>();
+    state.closed.store(true, Ordering::Release);
+    let mut slot = match state.connection.try_lock() {
+        Ok(slot) => slot,
+        Err(_) => return,
+    };
+    if let Some(db) = slot.take() {
+        if let Err((_, error)) = db.close() {
+            eprintln!("Close SQLite: {error}");
+        }
+    }
 }
 
 pub(crate) fn data_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -37,10 +81,13 @@ pub(crate) fn with_db_mut<T>(
     operation: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
 ) -> Result<T, String> {
     let state = app.state::<Settings>();
-    let mut connection = state.0.lock().map_err(|e| {
+    let mut connection = state.connection.lock().map_err(|e| {
         eprintln!("{e}");
         "База данных недоступна.".to_owned()
     })?;
+    if state.closed.load(Ordering::Acquire) {
+        return Err("Приложение завершает работу.".into());
+    }
     if connection.is_none() {
         let path = data_dir(app)?;
         *connection = Some(open(&path).map_err(|e| {
@@ -51,7 +98,11 @@ pub(crate) fn with_db_mut<T>(
                 serde_json::json!({"success":false}),
             );
             eprintln!("{e}");
-            "Не удалось открыть базу данных.".to_owned()
+            if e.is::<PreMigrationBackupError>() {
+                e.to_string()
+            } else {
+                "Не удалось открыть базу данных.".to_owned()
+            }
         })?);
         crate::diagnostics::event(
             app,

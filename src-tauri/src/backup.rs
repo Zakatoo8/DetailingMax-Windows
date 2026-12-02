@@ -2,11 +2,11 @@ use crate::{
     inventory::run,
     settings::{data_dir, with_db_mut},
 };
-use rusqlite::{backup::Backup, Connection, OpenFlags};
+use rusqlite::{backup::{Backup, StepResult}, Connection, OpenFlags};
 use std::{
     fs,
     path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::AppHandle;
 
@@ -24,6 +24,63 @@ pub(crate) fn vacuum(db: &Connection, to: &Path) -> Result<(), Error> {
     }
     let value = to.to_str().ok_or("Недопустимый путь.")?;
     db.execute("VACUUM INTO ?1", [value])?;
+    Ok(())
+}
+
+pub(crate) fn before_migration(db: &Connection, data: &Path, version: u32) -> Result<(), Error> {
+    let folder = data.join("Backups");
+    fs::create_dir_all(&folder)?;
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let name = format!("pre-migration-v{version}-{stamp:039}-{}", std::process::id());
+    let partial = folder.join(format!("{name}.partial"));
+    let result: Result<(), Error> = (|| {
+        let mut copy = Connection::open(&partial)?;
+        {
+            let backup = Backup::new(db, &mut copy)?;
+            let start = Instant::now();
+            loop {
+                match backup.step(128)? {
+                    StepResult::Done => break,
+                    StepResult::Busy | StepResult::Locked => {
+                        if start.elapsed() >= Duration::from_secs(15) {
+                            return Err("База занята, копию создать не удалось.".into());
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let check: String = copy.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+        if check != "ok" {
+            return Err("Проверка резервной копии не пройдена.".into());
+        }
+        copy.close().map_err(|(_, e)| e)?;
+        fs::rename(&partial, folder.join(format!("{name}.sqlite3")))?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    result
+}
+
+pub(crate) fn rotate_migration_backups(data: &Path) -> std::io::Result<()> {
+    let mut files = fs::read_dir(data.join("Backups"))?.filter_map(Result::ok)
+        .filter_map(|file| {
+            let name = file.file_name();
+            let name = name.to_str()?;
+            let version_and_stamp = name.strip_prefix("pre-migration-v")?.strip_suffix(".sqlite3")?;
+            let (version, rest) = version_and_stamp.split_once('-')?;
+            let (stamp, pid) = rest.split_once('-')?;
+            version.parse::<u32>().ok()?;
+            pid.parse::<u32>().ok()?;
+            Some((stamp.parse::<u128>().ok()?, file.path()))
+        }).collect::<Vec<_>>();
+    files.sort_unstable_by_key(|file| std::cmp::Reverse(file.0));
+    for (_, path) in files.into_iter().skip(3) {
+        fs::remove_file(path)?;
+    }
     Ok(())
 }
 

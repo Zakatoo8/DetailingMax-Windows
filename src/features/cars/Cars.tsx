@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
+import { useIntroCascade } from '../../app/intro-motion'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Badge, Button, OrderPlate, Segmented } from '../../components/ui'
 import { orders, type OrderSummary } from '../../db/orders'
@@ -19,7 +21,7 @@ const badge = { planned: 6, in_progress: 0, ready: 1, archived: 2 } as const
 export function generationText(order: OrderSummary) {
   return order.yearFrom === null ? order.generation : formatGeneration({ name: order.generation, yearFrom: order.yearFrom, yearTo: order.yearTo })
 }
-export function Cars({ revision, newId }: { revision: number; newId: number | null }) {
+export function Cars({ revision, newId, active }: { revision: number; newId: number | null; active: boolean }) {
   const [entries, setEntries] = useState<OrderSummary[]>()
   const [error, setError] = useState('')
   const [settingsError, setSettingsError] = useState(false)
@@ -57,9 +59,11 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
   }, [newId])
   const visible = useMemo(() => filterOrders(entries ?? [], status, query), [entries, status, query])
   const virtual = view === 'list' && visible.length > 100
+  const intro = useIntroCascade('cars', active && preferencesReady && !!entries)
   const rows = useVirtualizer({ count: visible.length, getScrollElement: () => scroller.current, estimateSize: () => 64, gap:10, overscan: 7, enabled: virtual })
   function changeStatus(value: string) {
     if (!preferencesReady) return
+    intro.stop()
     const next = keys[statusLabels.indexOf(value)]
     setStatus(next)
     void setSetting('cars_status', next).catch(() => setSettingsError(true))
@@ -71,6 +75,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
     if (!preferencesReady) return
     const next = value === ru.list ? 'list' : 'cards'
     if (next === view) return
+    intro.stop()
     setViewChanged(true)
     scrollPositions.current[view] = scroller.current?.scrollTop ?? 0
     setView(next)
@@ -90,7 +95,7 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
       <Segmented options={statusLabels} value={statusLabels[keys.indexOf(status)]} onChange={changeStatus} label={copy.status} />
       <Segmented options={[ru.cards, ru.list]} value={view === 'cards' ? ru.cards : ru.list} onChange={changeView} label={copy.view} /></div>
     <input className="cars-search" aria-label={copy.search} placeholder={copy.search} value={query}
-      onChange={event => { setQuery(event.target.value); scrollPositions.current = { cards: 0, list: 0 }; scroller.current?.scrollTo(0, 0) }} />
+      onChange={event => { intro.stop(); setQuery(event.target.value); scrollPositions.current = { cards: 0, list: 0 }; scroller.current?.scrollTo(0, 0) }} />
     {backup?.available === false && <p className="order-warning" role="status">{ru.backupPreferences.fallback}</p>}
     {settingsError && <p className="order-error" role="alert">{copy.preferencesError}</p>}
     <div className="cars-scroll" ref={scroller}>
@@ -105,12 +110,12 @@ export function Cars({ revision, newId }: { revision: number; newId: number | nu
               onClick={() => setSelected(order)}>{content(order)}</button>
           })}
         </div> : <div key={view} data-view-switch={viewChanged} className={'cars-grid ' + view}>
-          {visible.map(order => <button key={order.id} type="button" className="car-card"
+          {visible.map((order,index) => <button key={order.id} type="button" className="car-card" {...intro.row(index)}
             data-new={highlight && newId === order.id}
             onClick={() => setSelected(order)}>{content(order)}</button>)}
         </div>}
     </div>
-    {selected && <Suspense fallback={null}><OrderDetails order={selected} onClose={() => setSelected(undefined)}
-      onSaved={() => { setSelected(undefined); refresh(n => n + 1) }} /></Suspense>}
+    <AnimatePresence>{selected && <Suspense key="order-details" fallback={null}><OrderDetails order={selected} onClose={() => setSelected(undefined)}
+      onSaved={() => { setSelected(undefined); refresh(n => n + 1) }} /></Suspense>}</AnimatePresence>
   </div>
 }

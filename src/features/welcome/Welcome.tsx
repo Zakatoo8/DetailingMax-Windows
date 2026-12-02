@@ -18,7 +18,7 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
     let alive = true
     getWelcomeName().then(
       value => { if (alive) setName(value) },
-      () => { if (alive) setError(ru.databaseError) },
+      error => { if (alive) setError(typeof error === 'string' ? error : ru.databaseError) },
     )
     return () => { alive = false }
   }, [attempt])

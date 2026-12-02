@@ -44,6 +44,7 @@ pub struct NewOrder {
     generation_id: String,
     plate: String,
     items: Vec<Line>,
+    draft_key: Option<String>,
 }
 
 #[derive(Debug)]
@@ -109,6 +110,9 @@ fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
         ));
     }
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    if input.draft_key.as_deref().is_some_and(|key| !valid_draft_key(key)) {
+        return Err(SaveError::Invalid("Недопустимый черновик заказа."));
+    }
     let generation_exists: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM vehicle_catalog WHERE id=?1 AND kind='generation')",
         [&input.generation_id],
@@ -165,8 +169,35 @@ fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
     for line in input.items {
         insert_line(&tx, order_id, line)?;
     }
+    if let Some(key) = input.draft_key {
+        tx.execute("DELETE FROM settings WHERE key=?1", [key])?;
+    }
     tx.commit()?;
     Ok(order_id)
+}
+
+fn valid_draft_key(key: &str) -> bool {
+    key.strip_prefix("draft:new-order:").is_some_and(|scope| {
+        scope == "default" || scope.parse::<i64>().is_ok_and(|id| id > 0 && id.to_string() == scope)
+    })
+}
+
+#[tauri::command]
+pub async fn store_order_draft(app: AppHandle, key: String, payload: Option<String>) -> Result<(), String> {
+    if !valid_draft_key(&key) || payload.as_ref().is_some_and(|value| {
+        value.len() > 2_000_000 || serde_json::from_str::<serde_json::Value>(value).is_err()
+    }) {
+        return Err("Не удалось сохранить черновик заказа.".into());
+    }
+    crate::inventory::run(app, move |db| {
+        if let Some(payload) = payload {
+            db.execute("INSERT INTO settings(key,value) VALUES(?1,?2)
+                ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,payload])?;
+        } else {
+            db.execute("DELETE FROM settings WHERE key=?1", [key])?;
+        }
+        Ok(())
+    }).await
 }
 
 pub(crate) fn insert_line(
@@ -277,6 +308,7 @@ mod tests {
             phone: "+79050306552".into(),
             generation_id: "lada/2114/I-2001".into(),
             plate: "Н016КМ164".into(),
+            draft_key: None,
             items: vec![Line {
                 source: Source::Stock,
                 name: None,

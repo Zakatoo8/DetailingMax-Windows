@@ -1,5 +1,6 @@
 import { useRef,useState,type FormEvent } from 'react'
 import { Button,Field,Modal } from '../../components/ui'
+import { useAppCloseGuard } from '../../app/app-close'
 import { Dropdown } from '../../components/ui/Dropdown'
 import { ru } from '../../i18n/ru'
 import { appointments,type Appointment } from '../../db/appointments'
@@ -38,6 +39,9 @@ export function AppointmentEditor({entry,seed,day,hour,entries,clients,vehicles,
   const saving=useRef(false)
   const [deleting,setDeleting]=useState(false)
   const [removeOrder,setRemoveOrder]=useState(false)
+  const values = JSON.stringify([date,time,name,phone,plate,generation,orderId,comment,createOrder])
+  const original = useRef(values)
+  useAppCloseGuard({ dirty: values !== original.current, busy })
   const linked=orders.find(order=>order.id===entry?.orderId)
   const statusOptions: Record<OrderSummary['status'], OrderSummary['status'][]> = {
     planned:['in_progress','archived'], in_progress:['planned','ready'], ready:['in_progress','archived'], archived:['ready'],
