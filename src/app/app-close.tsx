@@ -2,11 +2,12 @@ import { listen } from '@tauri-apps/api/event'
 import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Button, Modal, Toast } from '../components/ui'
+import { Modal, Toast } from '../components/ui'
 import { ru } from '../i18n/ru'
-import { invoke } from '../lib/track'
+import { hasActiveRequests, invoke } from '../lib/track'
+import { getSetting, setSetting } from '../db/settings'
 
-interface Guard { dirty?: boolean; busy?: boolean; flush?: () => Promise<void> }
+interface Guard { busy?: boolean; flush?: () => Promise<void> }
 const guards = new Set<{ current: Guard }>()
 const copy = ru.appClose
 
@@ -19,31 +20,69 @@ export function useAppCloseGuard(guard: Guard) {
   }, [])
 }
 
+export function useCloseDraft<T>({ id, busy, dirty, read, restore, ready = true }: {
+  id: string; busy: boolean; dirty: boolean; read: () => T; restore: (value: T) => void; ready?: boolean
+}) {
+  const key = 'draft:close:v1:' + id
+  const [notice, setNotice] = useState('')
+  const active = useRef({ dirty, restore })
+  const persisted = useRef(false)
+  useLayoutEffect(() => { active.current = { dirty, restore } }, [dirty, restore])
+  useEffect(() => {
+    if (!ready || !isTauri()) return
+    let mounted = true
+    void getSetting(key).then(value => {
+      if (!mounted || !value) return
+      persisted.current = true
+      if (active.current.dirty) return
+      active.current.restore(JSON.parse(value) as T)
+      setNotice(ru.newOrder.draftRestored)
+    }).catch(() => { if (mounted) setNotice(ru.newOrder.draftRead) })
+    return () => { mounted = false }
+  }, [key, ready])
+  const saved = useRef(false)
+  useAppCloseGuard({ busy, flush: async () => {
+    if (!saved.current && (dirty || persisted.current)) {
+      await setSetting(key, dirty ? JSON.stringify(read()) : '')
+    }
+  } })
+  return {
+    notice: notice ? <p className="order-muted" role="status">{notice}</p> : null,
+    clear: async (alreadyCleared = false) => {
+      saved.current = true
+      setNotice('')
+      if (!alreadyCleared && persisted.current) {
+        await setSetting(key, '').catch(() => setNotice(ru.newOrder.draftSave))
+      }
+      persisted.current = false
+    },
+    resume: () => { saved.current = false },
+  }
+}
+
 export function AppClose() {
-  const [dialog, setDialog] = useState<'confirm' | 'closing'>()
+  const [closing, setClosing] = useState(false)
   const [error, setError] = useState('')
   const pending = useRef(false)
-  async function close(discard = false) {
+  async function close() {
     if (pending.current) return
     flushSync(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
-    const active = [...guards].map(guard => guard.current)
-    if (active.some(guard => guard.busy)) {
-      setError(copy.busy)
-      return
-    }
-    setError('')
-    if (!discard && active.some(guard => guard.dirty)) {
-      setDialog('confirm')
-      return
-    }
     pending.current = true
-    setDialog('closing')
+    setError('')
+    setClosing(true)
     try {
-      await Promise.all(active.map(guard => guard.flush?.()))
+      const deadline = performance.now() + 15_000
+      while (hasActiveRequests() || [...guards].some(guard => guard.current.busy)) {
+        if (performance.now() >= deadline) throw copy.busy
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+      const results = await Promise.allSettled([...guards].map(async guard => guard.current.flush?.()))
+      const failure = results.find(result => result.status === 'rejected')
+      if (failure) throw failure.reason
       await invoke('confirm_app_close')
     } catch (reason) {
       pending.current = false
-      setDialog(undefined)
+      setClosing(false)
       setError(typeof reason === 'string' ? reason : copy.error)
     }
   }
@@ -59,15 +98,8 @@ export function AppClose() {
     return () => { active = false; unlisten?.() }
   }, [])
   return <>
-    {dialog && <Modal open title={dialog === 'confirm' ? copy.title : copy.closing} className="app-close-modal"
-      hideClose={dialog === 'closing'} onChange={open => { if (!open && !pending.current) setDialog(undefined) }}>
-      {dialog === 'confirm' ? <>
-        <p>{copy.message}</p>
-        <div className="supplier-actions">
-          <Button ghost onClick={()=>setDialog(undefined)}>{copy.continue}</Button>
-          <Button onClick={()=>void close(true)}>{copy.discard}</Button>
-        </div>
-      </> : <p role="status">{copy.savingDraft}</p>}
+    {closing && <Modal open title={copy.closing} className="app-close-modal" hideClose onChange={() => {}}>
+      <p role="status">{copy.savingDraft}</p>
     </Modal>}
     {error && <Toast>{error} <button type="button" onClick={()=>setError('')}>{ru.close}</button></Toast>}
   </>

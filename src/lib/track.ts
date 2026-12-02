@@ -15,8 +15,13 @@ function write(activity:Activity) {
 
 export function track(event:string) { write({event}) }
 
+let activeRequests = 0
+
+export function hasActiveRequests() { return activeRequests !== 0 }
+
 export async function invoke<T>(command:string,args?:Record<string,unknown>):Promise<T> {
   const start=performance.now()
+  activeRequests++
   try {
     const result=await nativeInvoke<T>(command,args)
     const count=Array.isArray(result)?result.length:undefined
@@ -26,5 +31,7 @@ export async function invoke<T>(command:string,args?:Record<string,unknown>):Pro
   } catch(error) {
     write({event:'tauri_call',command,durationMs:Math.round(performance.now()-start),success:false})
     throw error
+  } finally {
+    activeRequests--
   }
 }

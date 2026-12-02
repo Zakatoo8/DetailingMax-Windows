@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile, mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { setTimeout as wait } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
@@ -289,15 +289,53 @@ try {
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Список').click()")
   await until("!!document.querySelector('.cars-grid.list')")
   assert.ok(await evaluate("parseFloat(getComputedStyle(document.querySelector('.cars-grid.list')).animationDuration)")<.001)
-  await evaluate("document.querySelector('.car-card').click()")
+  const openEditedOrder = "[...document.querySelectorAll('.car-card')].find(card=>card.querySelector('.car-number')?.textContent === '№"+(order+1)+"').click()"
+  const exitFromWindows = () => execFileSync('pwsh',['-NoProfile','-Command',
+    'if (![Diagnostics.Process]::GetProcessById('+app.pid+').CloseMainWindow()) { exit 1 }'],{windowsHide:true})
+  async function waitForExit() {
+    const deadline=Date.now()+25000
+    while (app.exitCode===null && Date.now()<deadline) await wait(100)
+    assert.equal(app.exitCode,0,'The protected close did not finish in time')
+    socket.close()
+  }
+  async function restart() {
+    await connect()
+    await until("!!document.querySelector('#user-name')")
+    await evaluate("document.querySelector('#user-name').focus()")
+    await cdp('Input.insertText',{text:'Тест'})
+    await evaluate("document.querySelector('#user-name').form.requestSubmit()")
+    await until("!!document.querySelector('.dock .plus')")
+  }
+  const paymentInput = '.payment-form input'
+  const paymentCount = (await invoke('list_payments',{kind:'customer',id:order+1})).length
+  await evaluate(openEditedOrder)
   await until("!!document.querySelector('.order-meta textarea')")
   await evaluate("document.querySelector('.order-meta textarea').focus()")
   await cdp('Input.insertText',{text:'Несохранённая заметка'})
-  await evaluate("document.querySelector('.titlebar button:last-child').click()")
-  await until("document.querySelector('.app-close-modal')?.textContent.includes('Есть несохранённые изменения')")
-  await evaluate("document.querySelector('.app-close-modal .btn.ghost').click()")
-  await until("!document.querySelector('.app-close-modal')")
-  assert.equal(await evaluate("document.querySelector('.order-meta textarea').value"),'Несохранённая заметка')
+  await evaluate("document.querySelector('.payment-panel').open=true")
+  await until("!!document.querySelector('.payment-form input')")
+  await evaluate("document.querySelector('.payment-form input').focus()")
+  await cdp('Input.insertText',{text:'10'})
+  const failureDb = new DatabaseSync(join(root,'db','detailingmax.sqlite3'))
+  try {
+    failureDb.exec("CREATE TRIGGER qa_block_close_draft BEFORE INSERT ON settings WHEN new.key LIKE 'draft:close:v1:order:%' BEGIN SELECT RAISE(FAIL,'qa blocked draft'); END")
+    exitFromWindows()
+    await until("!document.querySelector('.app-close-modal') && !!document.querySelector('.toast button')")
+    assert.equal(await evaluate("document.querySelector('.order-meta textarea').value"),'Несохранённая заметка')
+    failureDb.exec('DROP TRIGGER qa_block_close_draft')
+  } finally { failureDb.close() }
+  exitFromWindows()
+  await waitForExit()
+  await restart()
+  await evaluate(openEditedOrder)
+  await until("document.querySelector('.order-meta textarea')?.value === 'Несохранённая заметка'")
+  await evaluate("document.querySelector('.payment-panel').open=true")
+  await until("document.querySelector("+JSON.stringify(paymentInput)+")?.value === '10'")
+  assert.equal((await invoke('list_payments',{kind:'customer',id:order+1})).length,paymentCount)
+  await evaluate("document.querySelector('.payment-form button.btn').click()")
+  await until("document.querySelector('.payment-form input')?.value === '' && !document.querySelector('.payment-form input')?.disabled")
+  assert.equal((await invoke('list_payments',{kind:'customer',id:order+1})).length,paymentCount+1)
+  assert.equal(await invoke('get_setting',{key:'draft:close:v1:payment:customer:'+(order+1)}),null)
   await evaluate("document.querySelector('.order-detail-modal .close').click()")
   await until("!document.querySelector('.order-detail-modal')")
   await evaluate(openDraft)
@@ -305,28 +343,58 @@ try {
   await evaluate("document.querySelector("+JSON.stringify(draftInput)+").focus()")
   await cdp('Input.insertText',{text:'Черновик после перезапуска'})
   await evaluate("document.querySelector('.titlebar button:last-child').click()")
-  const deadline=Date.now()+25000
-  while (app.exitCode===null && Date.now()<deadline) await wait(100)
-  assert.equal(app.exitCode,0,'The protected close did not finish in time')
-  socket.close()
+  await waitForExit()
   const db=new DatabaseSync(join(root,'db','detailingmax.sqlite3'),{readOnly:true})
   try {
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
     const draft=db.prepare("SELECT value FROM settings WHERE key='draft:new-order:default'").get()
     assert.equal(JSON.parse(draft.value).fields.name,'Черновик после перезапуска')
   } finally { db.close() }
-  await connect()
-  await until("!!document.querySelector('#user-name')")
-  await evaluate("document.querySelector('#user-name').focus()")
-  await cdp('Input.insertText',{text:'Тест'})
-  await evaluate("document.querySelector('#user-name').form.requestSubmit()")
-  await until("!!document.querySelector('.dock .plus')")
+  await restart()
   await evaluate(openDraft)
   await until("document.querySelector("+JSON.stringify(draftInput)+")?.value === 'Черновик после перезапуска'")
   await evaluate(draftClose+".dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))")
   await until("!document.querySelector('.new-order-form')")
   assert.equal(await invoke('get_setting',{key:'draft:new-order:default'}),null)
-  console.log('E2E passed: orders, payments, supplier cart, stock, XLSX, calendar, statistics, themes, animations, CSP, protected close and draft restart.')
+  const openAppointmentDraft = "[...document.querySelectorAll('.calendar-page button')].find(b=>b.textContent==='Новая запись')"
+  async function openNewAppointment() {
+    await evaluate("document.querySelector('button[aria-label=Календарь]').click()")
+    await until("!!"+openAppointmentDraft+" && !"+openAppointmentDraft+".disabled")
+    await evaluate(openAppointmentDraft+".click()")
+    await until("!!document.querySelector('.calendar-editor textarea')")
+  }
+  await openNewAppointment()
+  await evaluate("document.querySelector('.calendar-editor textarea').focus()")
+  await cdp('Input.insertText',{text:'Незавершённая запись'})
+  exitFromWindows()
+  await waitForExit()
+  await restart()
+  await openNewAppointment()
+  await until("document.querySelector('.calendar-editor textarea').value === 'Незавершённая запись'")
+  await evaluate("document.querySelector('.calendar-editor').closest('[role=dialog]').querySelector('.close').click()")
+  for (const [tab, title, field, value] of [
+    ['Клиенты','Новый клиент','.client-editor input[name=name]','Новый клиент из черновика'],
+    ['Товары','Добавить товар','.inventory-modal input[name=name]','Новый товар из черновика'],
+  ]) {
+    const openEditor = "[...document.querySelectorAll('.workspace-panel:not([hidden]) button')].find(b=>b.textContent==="+JSON.stringify(title)+")"
+    const selector = 'document.querySelector('+JSON.stringify(field)+')'
+    async function openForm() {
+      await evaluate("document.querySelector('.dock button[aria-label="+tab+"]').click()")
+      await until("!!"+openEditor)
+      await evaluate(openEditor+".click()")
+      await until("!!"+selector)
+    }
+    await openForm()
+    await evaluate(selector+".focus()")
+    await cdp('Input.insertText',{text:value})
+    exitFromWindows()
+    await waitForExit()
+    await restart()
+    await openForm()
+    await until(selector+"?.value === "+JSON.stringify(value))
+    await evaluate(selector+".closest('[role=dialog]').querySelector('.close').click()")
+  }
+  console.log('E2E passed: orders, payments, supplier cart, stock, XLSX, calendar, statistics, themes, animations, CSP, and native close with order, payment, calendar, client and stock draft recovery. A simulated write failure kept the application and input open.')
 } finally {
   socket?.close()
   app?.kill()

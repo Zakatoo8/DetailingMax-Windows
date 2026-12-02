@@ -1,6 +1,6 @@
 import { Payments } from '../payments/Payments'
 import { useEffect, useRef, useState } from 'react'
-import { useAppCloseGuard } from '../../app/app-close'
+import { useCloseDraft } from '../../app/app-close'
 import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
 import type { PurchaseStatus } from '../../db/inventory'
 import { orders, type OrderSummary } from '../../db/orders'
@@ -28,7 +28,12 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
   const originalItems = useRef('')
-  useAppCloseGuard({ busy: saving, dirty: note !== order.note || (items !== undefined && JSON.stringify(items) !== originalItems.current) })
+  const draft = useCloseDraft({
+    id: 'order:' + order.id, busy: saving, ready: items !== undefined,
+    dirty: note !== order.note || (items !== undefined && JSON.stringify(items) !== originalItems.current),
+    read: () => ({note, items}),
+    restore: value => { setNote(value.note); if (value.items) setItems(value.items) },
+  })
   useEffect(() => {
     let alive = true
     orders.details(order.id).then(result => {
@@ -64,6 +69,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
         name:line.source==='custom'||line.name!==line.originalName?line.name:undefined,
         purchaseStatus:line.purchaseStatus, price:parseMoney(line.priceText)!,completed:line.completed,
       })) })
+      await draft.clear()
       onSaved()
     } catch (error) {
       setError(typeof error==='string' ? error : copy.detailError)
@@ -92,6 +98,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
           </div>
           <Payments kind="customer" id={order.id} total={order.total}/>
           <label className="field"><span>{copy.note}</span><textarea value={note} onChange={event => setNote(event.target.value)} /></label>
+          {draft.notice}
         </div>
         <div className="order-checklist">
           {items && <>

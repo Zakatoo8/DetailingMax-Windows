@@ -1,6 +1,7 @@
 import { Statistics } from '../payments/Statistics'
 import { LegacyImport } from './LegacyImport'
 import { useEffect,useState,type FormEvent } from 'react'
+import { useCloseDraft } from '../../app/app-close'
 import { Button,Field,Segmented,Toast,Toggle, type Tab } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
 import { getSetting,setSetting } from '../../db/settings'
@@ -26,11 +27,23 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
   const [startup,setStartup]=useState('cars')
   const [error,setError]=useState('')
   const [toast,setToast]=useState('')
+  const [initial,setInitial]=useState<{name:string;threshold:string}>()
+  const [savingName,setSavingName]=useState(false)
+  const [savingThreshold,setSavingThreshold]=useState(false)
+  const nameDraft=useCloseDraft({
+    id:'settings:name',ready:!!initial,busy:savingName,dirty:!!initial&&name!==initial.name,
+    read:()=>name,restore:setName,
+  })
+  const thresholdDraft=useCloseDraft({
+    id:'settings:threshold',ready:!!initial,busy:savingThreshold,dirty:!!initial&&threshold!==initial.threshold,
+    read:()=>threshold,restore:setThreshold,
+  })
   useEffect(()=>{
     let alive=true
     Promise.all([getSetting('user_name'),getSetting('stock_threshold'),getSetting('startup_tab')])
       .then(([name,threshold,startup])=>{
         if(!alive)return
+        setInitial({name:name??'',threshold:threshold??'2'})
         setName(name??'');setThreshold(threshold??'2');setStartup(startup??'cars')
       },()=>{if(alive)setError('Не удалось загрузить настройки.')})
     return()=>{alive=false}
@@ -42,7 +55,19 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
   async function saveName(event:FormEvent){
     event.preventDefault();setError('')
     if(!validUserName(name.trim())){setError(ru.ownerNameError);return}
-    try{await saveValue('user_name',name.trim())}catch(e){errorText(e)}
+    setSavingName(true)
+    try {
+      await saveValue('user_name',name.trim());await nameDraft.clear()
+      setInitial(previous=>previous&&{...previous,name})
+    } catch(e){errorText(e)} finally {setSavingName(false)}
+  }
+  async function saveThreshold(event:FormEvent){
+    event.preventDefault()
+    setSavingThreshold(true)
+    try {
+      await saveValue('stock_threshold',threshold);await thresholdDraft.clear()
+      setInitial(previous=>previous&&{...previous,threshold})
+    } catch(e){errorText(e)} finally {setSavingThreshold(false)}
   }
   return <div className="settings-page"><h1>Настройки</h1>
     <div className="settings-columns"><nav aria-label="Разделы настроек">{Object.entries(sections).map(([key,label])=>
@@ -53,7 +78,8 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
           <div className="settings-tile"><strong>Тема</strong><Segmented options={themes} value={themes[themeValues.indexOf(theme)]} label="Тема приложения"
             onChange={value=>onTheme(themeValues[themes.indexOf(value as typeof themes[number])])}/></div>
           <form className="settings-tile" onSubmit={saveName}><Field label={ru.askName} autoComplete="off" maxLength={userNameLimit}
-            value={name} onChange={event=>setName(cleanUserName(event.target.value))}/><Button type="submit">Сохранить имя</Button></form>
+            disabled={!initial||savingName} value={name} onChange={event=>{nameDraft.resume();setName(cleanUserName(event.target.value))}}/>
+            <Button type="submit" disabled={!initial||savingName}>Сохранить имя</Button>{nameDraft.notice}</form>
           <div className="settings-tile"><div><strong>{ru.settingsCopy.reducedMotion}</strong><small>{ru.settingsCopy.reducedMotionDetail}</small></div>
             <Toggle label={ru.settingsCopy.reducedMotion} checked={reduced} onChange={onReduced} />
           </div>
@@ -61,9 +87,10 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
             <Dropdown label="Экран при запуске" value={startup} options={Object.entries(tabs).map(([value,label])=>({value,label}))}
               onChange={value=>{setStartup(value);void saveValue('startup_tab',value).catch(errorText)}}/>
           </div>
-          <form className="settings-tile" onSubmit={event=>{event.preventDefault();void saveValue('stock_threshold',threshold).catch(errorText)}}>
-            <Field label="Стандартный порог «Мало»" min="0" step="1" required type="number" value={threshold} onChange={e=>setThreshold(e.target.value)}/>
-            <Button ghost type="submit">Сохранить порог</Button></form>
+          <form className="settings-tile" onSubmit={saveThreshold}>
+            <Field label="Стандартный порог «Мало»" min="0" step="1" required type="number" disabled={!initial||savingThreshold}
+              value={threshold} onChange={e=>{thresholdDraft.resume();setThreshold(e.target.value)}}/>
+            <Button ghost type="submit" disabled={!initial||savingThreshold}>Сохранить порог</Button>{thresholdDraft.notice}</form>
         </>}
         {section==='services'&&<ServiceSettings/>}
         {section==='statistics'&&<Statistics/>}

@@ -79,6 +79,14 @@ fn record(
             )?;
         }
     }
+    let owner = match kind {
+        Kind::Customer => "customer",
+        Kind::Supplier => "supplier",
+    };
+    tx.execute(
+        "DELETE FROM settings WHERE key=?1",
+        [format!("draft:close:v1:payment:{owner}:{id}")],
+    )?;
     tx.commit()?;
     Ok(Ok(()))
 }

@@ -1,4 +1,5 @@
 import { useAppReducedMotion } from '../../app/motion-preference'
+import { useCloseDraft } from '../../app/app-close'
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { motion } from 'motion/react'
 import { getWelcomeName, setSetting } from '../../db/settings'
@@ -14,6 +15,8 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const draft = useCloseDraft({ id:'welcome', ready:name===null, busy:saving, dirty:input!=='',
+    read:()=>input, restore:setInput })
   useEffect(() => {
     let alive = true
     getWelcomeName().then(
@@ -43,6 +46,7 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
     setError('')
     try {
       await setSetting('user_name', value)
+      await draft.clear()
       setName(value)
     } catch {
       setError(ru.saveNameError)
@@ -66,6 +70,7 @@ export function Welcome({ onFinish }: { onFinish: () => void }) {
       <input id="user-name" autoFocus autoComplete="off" spellCheck={false} maxLength={userNameLimit} value={input}
         onChange={event => { setInput(cleanUserName(event.target.value)); setError('') }} disabled={saving} />
       {error && <p role="alert">{error}</p>}
+      {draft.notice}
     </motion.form>}
     {name === undefined && error && <div className="name-form">
       <p role="alert">{error}</p>

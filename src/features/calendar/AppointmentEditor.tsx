@@ -1,6 +1,6 @@
 import { useRef,useState,type FormEvent } from 'react'
 import { Button,Field,Modal } from '../../components/ui'
-import { useAppCloseGuard } from '../../app/app-close'
+import { useCloseDraft } from '../../app/app-close'
 import { Dropdown } from '../../components/ui/Dropdown'
 import { ru } from '../../i18n/ru'
 import { appointments,type Appointment } from '../../db/appointments'
@@ -39,9 +39,17 @@ export function AppointmentEditor({entry,seed,day,hour,entries,clients,vehicles,
   const saving=useRef(false)
   const [deleting,setDeleting]=useState(false)
   const [removeOrder,setRemoveOrder]=useState(false)
-  const values = JSON.stringify([date,time,name,phone,plate,generation,orderId,comment,createOrder])
-  const original = useRef(values)
-  useAppCloseGuard({ dirty: values !== original.current, busy })
+  const values = {date,time,name,phone,plate,clientId,brand,model,generation,orderId,comment,createOrder,allowOverlap}
+  const original = useRef(JSON.stringify(values))
+  const draft = useCloseDraft({
+    id: 'appointment:' + (entry?.id ?? (seed ? 'order:'+seed.orderId : 'new')),
+    dirty: JSON.stringify(values) !== original.current, busy, read: () => values,
+    restore: value => {
+      setDate(value.date); setTime(value.time); setName(value.name); setPhone(value.phone); setPlate(value.plate)
+      setClientId(value.clientId); setBrand(value.brand); setModel(value.model); setGeneration(value.generation)
+      setOrderId(value.orderId); setComment(value.comment); setCreateOrder(value.createOrder); setAllowOverlap(value.allowOverlap)
+    },
+  })
   const linked=orders.find(order=>order.id===entry?.orderId)
   const statusOptions: Record<OrderSummary['status'], OrderSummary['status'][]> = {
     planned:['in_progress','archived'], in_progress:['planned','ready'], ready:['in_progress','archived'], archived:['ready'],
@@ -74,6 +82,7 @@ export function AppointmentEditor({entry,seed,day,hour,entries,clients,vehicles,
       await appointments.save({id:entry?.id,startsAt:startDate.toISOString(),durationMinutes:duration,
         bayId,workerId,allowOverlap,createOrder:!orderId&&createOrder,name,phone:normalizePhone(phone),plate:normalizePlate(plate),generationId:selectedGeneration,
         orderId:seed?.orderId??(availableOrders.some(order=>order.id===orderId)?orderId:null),comment})
+      await draft.clear()
       onSaved()
     }catch(error){setError(typeof error==='string'?error:'Не удалось сохранить запись.')}
     finally{saving.current=false;setBusy(false)}
@@ -91,6 +100,7 @@ export function AppointmentEditor({entry,seed,day,hour,entries,clients,vehicles,
           <Field label="ФИО" readOnly={!!seed} required value={name} onChange={e=>setName(e.target.value)}/>
           <Field label="Телефон" readOnly={!!seed} inputMode="tel" required value={phone} onChange={e=>{setPhone(formatPhone(e.target.value));setClientId(undefined);setOrderId(null)}}/>
           <label className="field"><span>Комментарий</span><textarea value={comment} onChange={e=>setComment(e.target.value)}/></label>
+          {draft.notice}
         </div>
         <div className="inventory-form">
           {!seed&&!!vehicles.filter(v=>v.clientId===clientId).length&&<div className="field"><span>Автомобили клиента</span>
@@ -132,7 +142,7 @@ export function AppointmentEditor({entry,seed,day,hour,entries,clients,vehicles,
       </div>
     </Modal>}
     {deleting&&entry&&<Modal open title="Удалить запись?" onChange={open=>{if(!open)setDeleting(false)}}>
-      <Button onClick={()=>{setDeleting(false);void appointments.remove(entry.id).then(onSaved,()=>setError('Не удалось удалить запись.'))}}>Удалить</Button>
+      <Button disabled={busy} onClick={()=>{setDeleting(false);void actOnOrder(async()=>{await appointments.remove(entry.id);await draft.clear()})}}>Удалить</Button>
     </Modal>}
   </Modal>
 }

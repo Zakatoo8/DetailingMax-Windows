@@ -205,12 +205,14 @@ internal sealed class InstallerWindow : Form
             {
                 var target = Path.GetFullPath(Path.Combine(folder, "detailingmax.exe"));
                 Version version;
-                bool handlesDrafts = Version.TryParse(FileVersionInfo.GetVersionInfo(target).ProductVersion, out version)
-                    && version >= new Version(0, 2, 1);
+                Version.TryParse(FileVersionInfo.GetVersionInfo(target).ProductVersion, out version);
+                bool canRequestClose = version != null && version >= new Version(0, 2, 1);
+                bool autoSaves = version != null && version >= new Version(0, 2, 2);
                 step.Text = "УСТАНОВКА  /  ПРОВЕРКА";
                 heading.Text = "Закрываем DetailingMax";
-                description.Text = handlesDrafts
-                    ? "Завершите редактирование в DetailingMax, если появится запрос."
+                description.Text = autoSaves
+                    ? "DetailingMax сохраняет введённые данные и закроется автоматически."
+                    : canRequestClose ? "Если DetailingMax попросит подтверждение, сохраните открытую форму."
                     : "Сохраните изменения и закройте предыдущую версию. Мастер продолжит автоматически.";
                 secondary.Text = "Отменить";
                 secondary.Visible = secondary.Enabled = true;
@@ -218,7 +220,7 @@ internal sealed class InstallerWindow : Form
                 var token = closingWait.Token;
                 try
                 {
-                    if (await Task.Run(() => WaitForApplication(target, handlesDrafts, token))) restartAfterInstall = true;
+                    if (await Task.Run(() => WaitForApplication(target, canRequestClose, token))) restartAfterInstall = true;
                 }
                 finally
                 {
@@ -261,7 +263,7 @@ internal sealed class InstallerWindow : Form
         }
     }
 
-    private static bool WaitForApplication(string target, bool handlesDrafts, CancellationToken token)
+    private static bool WaitForApplication(string target, bool canRequestClose, CancellationToken token)
     {
         var deadline = Stopwatch.StartNew();
         bool found = false;
@@ -277,7 +279,7 @@ internal sealed class InstallerWindow : Form
                     {
                         if (!String.Equals(process.MainModule.FileName, target, StringComparison.OrdinalIgnoreCase)) continue;
                         running = found = true;
-                        if (handlesDrafts && !requested.Contains(process.Id) && process.CloseMainWindow())
+                        if (canRequestClose && !requested.Contains(process.Id) && process.CloseMainWindow())
                             requested.Add(process.Id);
                     }
                     catch (InvalidOperationException) { }
@@ -285,7 +287,7 @@ internal sealed class InstallerWindow : Form
                 }
             if (!running) return found;
             if (deadline.Elapsed >= TimeSpan.FromSeconds(45))
-                throw new IOException(handlesDrafts
+                throw new IOException(canRequestClose
                     ? "DetailingMax ещё открыт. Завершите редактирование, затем нажмите «Повторить»."
                     : "Сохраните изменения и закройте предыдущую версию DetailingMax, затем нажмите «Повторить».");
             token.WaitHandle.WaitOne(200);

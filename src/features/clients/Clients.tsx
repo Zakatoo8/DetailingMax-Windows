@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect,useMemo,useRef,useState } from 'react'
 import { Controller,useForm } from 'react-hook-form'
-import { useAppCloseGuard } from '../../app/app-close'
+import { useCloseDraft } from '../../app/app-close'
 import { useIntroCascade } from '../../app/intro-motion'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button,Field,Modal,OrderPlate,Toast } from '../../components/ui'
@@ -82,14 +82,15 @@ export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revis
 }
 
 function ClientEditor({onClose,onSaved}:{onClose:()=>void;onSaved:()=>void}){
-  const {register,control,handleSubmit,formState:{errors,isSubmitting,isDirty}}=useForm<ClientFields>({
+  const {register,control,handleSubmit,getValues,reset,formState:{errors,isSubmitting,isDirty}}=useForm<ClientFields>({
     resolver:zodResolver(clientFields),defaultValues:{name:'',phone:'',notes:''},mode:'onSubmit',reValidateMode:'onChange',
   })
   const [saveError,setSaveError]=useState('')
-  useAppCloseGuard({ dirty: isDirty, busy: isSubmitting })
+  const draft = useCloseDraft({ id:'client:new', dirty:isDirty, busy:isSubmitting, read:()=>getValues(),
+    restore:values=>reset(values,{keepDefaultValues:true}) })
   const submit=handleSubmit(async values=>{
     setSaveError('')
-    try{await clients.save({...values,phone:normalizePhone(values.phone)});onSaved()}
+    try{await clients.save({...values,phone:normalizePhone(values.phone)});await draft.clear();onSaved()}
     catch(error){setSaveError(typeof error==='string'?error:copy.saveError)}
   })
   return <Modal open title={copy.newClient} className="client-editor" onChange={open=>{if(!open&&!isSubmitting)onClose()}}>
@@ -102,6 +103,7 @@ function ClientEditor({onClose,onSaved}:{onClose:()=>void;onSaved:()=>void}){
       <label className="field"><span>{copy.notes}</span><textarea {...register('notes')} aria-invalid={!!errors.notes}/></label>
       {errors.notes&&<p className="order-error">{errors.notes.message}</p>}
       {saveError&&<p role="alert" className="order-error">{saveError}</p>}
+      {draft.notice}
       <div className="inventory-controls"><Button ghost onClick={onClose}>{copy.cancel}</Button><Button type="submit">{copy.saveClient}</Button></div>
     </fieldset></form>
   </Modal>
@@ -110,17 +112,18 @@ function ClientEditor({onClose,onSaved}:{onClose:()=>void;onSaved:()=>void}){
 function ClientCard({entry,onClose,onSaved,onOrder,onNew}:{
   entry:ClientSummary;onClose:()=>void;onSaved:(message:string)=>void;onOrder:(order:OrderSummary)=>void;onNew:(prefill:ClientPrefill)=>void
 }){
-  const {register,control,handleSubmit,formState:{errors,isSubmitting,isDirty}}=useForm<ClientFields>({
+  const {register,control,handleSubmit,getValues,reset,formState:{errors,isSubmitting,isDirty}}=useForm<ClientFields>({
     resolver:zodResolver(clientFields),defaultValues:{name:entry.client.name,phone:formatPhone(entry.client.phone),notes:entry.client.notes},
   })
   const [vehicleEditor,setVehicleEditor]=useState<Vehicle|null|undefined>()
   const [confirm,setConfirm]=useState(false)
   const [error,setError]=useState('')
   const activeVehicles=entry.vehicles.filter(vehicle=>!vehicle.archived)
-  useAppCloseGuard({ dirty: isDirty, busy: isSubmitting })
+  const draft = useCloseDraft({ id:'client:'+entry.client.id, dirty:isDirty, busy:isSubmitting, read:()=>getValues(),
+    restore:values=>reset(values,{keepDefaultValues:true}) })
   const submit=handleSubmit(async values=>{
     setError('')
-    try{await clients.save({id:entry.client.id,...values,phone:normalizePhone(values.phone)});onSaved(copy.clientSaved)}
+    try{await clients.save({id:entry.client.id,...values,phone:normalizePhone(values.phone)});await draft.clear();onSaved(copy.clientSaved)}
     catch(reason){setError(typeof reason==='string'?reason:copy.saveError)}
   })
   async function dispose(){
@@ -142,6 +145,7 @@ function ClientCard({entry,onClose,onSaved,onOrder,onNew}:{
             inputMode="tel" aria-invalid={!!errors.phone} onBlur={field.onBlur} onChange={event=>field.onChange(formatPhone(event.target.value))}/>}/>
           {errors.phone&&<p className="order-error">{errors.phone.message}</p>}
           <label className="field"><span>{copy.notes}</span><textarea {...register('notes')} aria-invalid={!!errors.notes}/></label>
+          {draft.notice}
           {errors.notes&&<p className="order-error">{errors.notes.message}</p>}
           <div className="inventory-controls"><Button type="submit">{copy.saveClient}</Button>
             <Button ghost onClick={()=>onNew({client:entry.client,vehicles:activeVehicles})}>{copy.newOrder}</Button>
@@ -178,12 +182,13 @@ function VehicleEditor({client,vehicle,orders,onClose,onSaved,onOrder}:{
   client:Client;vehicle?:Vehicle;orders:OrderSummary[];onClose:()=>void;onSaved:(message:string)=>void;onOrder:(order:OrderSummary)=>void
 }){
   const parts=vehicle?.generationId.split('/')??[]
-  const {register,control,setValue,resetField,handleSubmit,watch,formState:{errors,isSubmitting,isDirty}}=useForm<VehicleFields>({
+  const {register,control,setValue,resetField,handleSubmit,watch,getValues,reset,formState:{errors,isSubmitting,isDirty}}=useForm<VehicleFields>({
     resolver:zodResolver(vehicleFields),defaultValues:{brandId:parts[0]??'',modelId:parts.length>1?parts.slice(0,2).join('/'):'',
       generationId:vehicle?.generationId??'',plate:vehicle?formatPlate(vehicle.plate):'',notes:vehicle?.notes??''},
   })
   const brandId=watch('brandId')||undefined
-  useAppCloseGuard({ dirty: isDirty, busy: isSubmitting })
+  const draft = useCloseDraft({ id:'vehicle:'+client.id+':'+(vehicle?.id??'new'), dirty:isDirty, busy:isSubmitting, read:()=>getValues(),
+    restore:values=>reset(values,{keepDefaultValues:true}) })
   const modelId=watch('modelId')||undefined
   const brands=useCatalogOptions(null)
   const models=useCatalogOptions(brandId)
@@ -197,7 +202,7 @@ function VehicleEditor({client,vehicle,orders,onClose,onSaved,onOrder}:{
   }
   const submit=handleSubmit(async values=>{
     setError('')
-    try{await vehicles.save({id:vehicle?.id,clientId:client.id,generationId:values.generationId,plate:normalizePlate(values.plate),notes:values.notes});onSaved(copy.vehicleSaved)}
+    try{await vehicles.save({id:vehicle?.id,clientId:client.id,generationId:values.generationId,plate:normalizePlate(values.plate),notes:values.notes});await draft.clear();onSaved(copy.vehicleSaved)}
     catch(reason){setError(typeof reason==='string'?reason:copy.saveError)}
   })
   async function dispose(){
@@ -226,6 +231,7 @@ function VehicleEditor({client,vehicle,orders,onClose,onSaved,onOrder}:{
                 onChange={event=>field.onChange(formatPlate(event.target.value))}/>}/>
             </div>
             <label className="field"><span>{copy.vehicleNotes}</span><textarea {...register('notes')} aria-invalid={!!errors.notes}/></label>
+            {draft.notice}
             {errors.notes&&<p className="order-error">{errors.notes.message}</p>}
             <div className="inventory-controls"><Button ghost onClick={onClose}>{copy.cancel}</Button><Button type="submit">{copy.saveVehicle}</Button></div>
           </fieldset>

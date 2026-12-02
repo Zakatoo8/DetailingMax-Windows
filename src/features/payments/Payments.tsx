@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Field } from '../../components/ui'
 import { Dropdown } from '../../components/ui/Dropdown'
-import { useAppCloseGuard } from '../../app/app-close'
+import { useCloseDraft } from '../../app/app-close'
 import { ChevronDown, Wallet } from 'lucide-react'
 import { ru } from '../../i18n/ru'
 import { formatMoney, parseMoney } from '../../lib/money'
@@ -15,10 +15,15 @@ export function Payments({ kind, id, total }: { kind: Kind; id: number; total: n
   const [items, setItems] = useState<Payment[]>()
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState<'cash' | 'card'>('card')
+  const [lastMethod, setLastMethod] = useState(method)
   const [error, setError] = useState('')
   const busy = useRef(false)
   const [saving,setSaving] = useState(false)
-  useAppCloseGuard({ dirty: amount.trim() !== '', busy: saving })
+  const draft = useCloseDraft({
+    id: 'payment:' + kind + ':' + id, dirty: amount !== '' || method !== lastMethod, busy: saving,
+    read: () => ({amount, method}),
+    restore: value => { setAmount(value.amount); setMethod(value.method) },
+  })
   const paid = items?.reduce((sum,item)=>sum+item.amount,0) ?? 0
   const remaining = total===null ? null : Math.max(0,total-paid)
   useEffect(()=>{
@@ -34,6 +39,8 @@ export function Payments({ kind, id, total }: { kind: Kind; id: number; total: n
     try {
       await invoke('record_payment',{kind,id,amount:cents,method:kind==='customer'?method:'supplier'})
       setAmount('')
+      setLastMethod(method)
+      await draft.clear(true)
       setItems(await invoke<Payment[]>('list_payments',{kind,id}))
     } catch(cause) { setError(typeof cause==='string'?cause:copy.saveError) }
     finally {busy.current=false;setSaving(false)}
@@ -51,12 +58,13 @@ export function Payments({ kind, id, total }: { kind: Kind; id: number; total: n
       </li>)}</ul>}
       {items&&remaining!==null&&remaining>0&&<div className="payment-form">
         {kind==='customer'&&<div className="payment-method"><span>{copy.method}</span>
-          <Dropdown label={copy.method} value={method} disabled={saving} onChange={value=>setMethod(value==='cash'?'cash':'card')}
+          <Dropdown label={copy.method} value={method} disabled={saving} onChange={value=>{draft.resume();setMethod(value==='cash'?'cash':'card')}}
             options={[{value:'card',label:copy.card},{value:'cash',label:copy.cash}]}/>
         </div>}
-        <Field label={copy.amount} inputMode="decimal" value={amount} disabled={saving} onChange={event=>setAmount(event.target.value)}/>
+        <Field label={copy.amount} inputMode="decimal" value={amount} disabled={saving} onChange={event=>{draft.resume();setAmount(event.target.value)}}/>
         <Button ghost disabled={saving||cents===null||cents<=0||cents>remaining} onClick={()=>void save()}>{copy.save}</Button>
       </div>}
+      {draft.notice}
       {error&&<p role="alert" className="order-error">{error}</p>}
     </div>
   </details>
