@@ -1,6 +1,6 @@
 {
   "name": "detailingmax",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "Здесь есть всё, чтобы нейросеть собрала приложение точь в точь как в прототипе.",
   "main": "index.js",
   "scripts": {
