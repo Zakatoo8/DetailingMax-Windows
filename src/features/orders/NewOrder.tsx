@@ -7,20 +7,22 @@ import { useAppCloseGuard } from '../../app/app-close'
 import { Dropdown } from '../../components/ui/Dropdown'
 import { clients } from '../../db/clients'
 import { orders } from '../../db/orders'
+import { vehicles } from '../../db/vehicles'
 import type { ClientPrefill } from '../clients/Clients'
-import type { Client } from '../../db/records'
+import type { Client, Vehicle } from '../../db/records'
 import { invoke, track } from '../../lib/track'
 import { ru } from '../../i18n/ru'
 import { formatMoneyNumber, parseMoney } from '../../lib/money'
-import { formatPlate, normalizePlate } from '../../lib/plate'
+import { formatPlate, isValidPlate, normalizePlate } from '../../lib/plate'
 import { editPhone, formatPhone, isValidPhone, normalizePhone, type PhoneEdit } from '../../lib/phone'
 import { CatalogPicker } from './CatalogPicker'
 import { OrderChecklist, OrderFooter } from './OrderChecklist'
-import { catalogSelection, orderFields, orderTotal, type Choice, type Line, type OrderFields } from './order-draft'
+import { catalogSelection, noteLimit, orderFields, orderTotal, type Choice, type Line, type OrderFields } from './order-draft'
 import { useCatalogOptions, useOrderChoices } from './use-order-catalog'
 
 const copy = ru.newOrder
-const initial: OrderFields = { name: '', phone: '', brandId: '', modelId: '', generationId: '', plate: '' }
+const initial: OrderFields = { name: '', phone: '', brandId: '', modelId: '', generationId: '', plate: '',
+  clientNote: undefined, vehicleNote: undefined, orderNote: undefined }
 export type OrderDraft = { fields: OrderFields; items: Line[] }
 
 function orderLine(choice: Choice): Line {
@@ -48,6 +50,9 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
   const { choices, loadingChoices, catalogError } = useOrderChoices()
   const [items, setItems] = useState<Line[]>(savedDraft?.items ?? [])
   const [client, setClient] = useState<Client | null>(null)
+  const [checkedPhone, setCheckedPhone] = useState('')
+  const [vehicleLookup, setVehicleLookup] = useState<{ plate: string; vehicle: Vehicle | null }>()
+  const [vehicleLookupError, setVehicleLookupError] = useState(false)
   const [dismissedPhone, setDismissedPhone] = useState<string>()
   const [lookupError, setLookupError] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -66,7 +71,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
     queue.current = write
     return write
   }, [draftKey])
-  function snapshot(fields: OrderFields) {
+  function snapshot(fields: typeof draft) {
     return items.length || Object.keys(start).some(key => fields[key as keyof OrderFields] !== start[key as keyof OrderFields])
       ? JSON.stringify({ fields, items }) : null
   }
@@ -84,21 +89,44 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
   }
   useAppCloseGuard({ busy: isSubmitting || closing, flush: flushDraft })
   const phone = draft.phone && isValidPhone(draft.phone) ? normalizePhone(draft.phone) : ''
+  const plate = draft.plate && isValidPlate(draft.plate) ? normalizePlate(draft.plate) : ''
+  const vehicleKey = phone && plate && draft.generationId ? JSON.stringify([phone, plate, draft.generationId]) : ''
   useEffect(() => {
     let alive = true
     setClient(null)
+    setCheckedPhone('')
     setLookupError(false)
     if (phone) clients.findByPhone(phone).then(found => {
-      if (alive) setClient(found)
+      if (alive) {
+        setClient(found)
+        setCheckedPhone(phone)
+      }
     }, () => {
       if (alive) setLookupError(true)
     })
     return () => { alive = false }
   }, [phone])
+  useEffect(() => {
+    let alive = true
+    setVehicleLookup(undefined)
+    setVehicleLookupError(false)
+    if (plate) vehicles.findByPlate(plate).then(vehicle => {
+      if (alive) setVehicleLookup({ plate, vehicle })
+    }, () => {
+      if (alive) setVehicleLookupError(true)
+    })
+    return () => { alive = false }
+  }, [plate])
+  const existingVehicle = vehicleLookup?.plate === plate ? vehicleLookup.vehicle : null
+  const clientNote = draft.clientNote?.key === phone ? draft.clientNote.text ?? '' : client?.phone === phone ? client.notes : ''
+  const vehicleNote = draft.vehicleNote?.key === vehicleKey ? draft.vehicleNote.text ?? ''
+    : existingVehicle && client?.phone === phone && existingVehicle.clientId === client.id
+      && existingVehicle.generationId === draft.generationId ? existingVehicle.notes : ''
 
   const total = orderTotal(items)
   const fieldLabels: Record<keyof OrderFields,string> = { name:copy.name,phone:copy.phone,brandId:copy.brand,
-    modelId:copy.model,generationId:copy.generation,plate:copy.plate }
+    modelId:copy.model,generationId:copy.generation,plate:copy.plate,
+    clientNote:copy.clientNote,vehicleNote:copy.vehicleNote,orderNote:copy.orderNote }
   const parsed = attempted ? orderFields.safeParse(draft) : null
   const errors: Partial<Record<keyof OrderFields,string>> = {}
   if (parsed && !parsed.success) {
@@ -135,7 +163,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
     if (draft[field] === id) return
     const changes = catalogSelection(field, id)
     for (const [key, value] of Object.entries(changes)) {
-      const name = key as keyof OrderFields
+      const name = key as keyof typeof changes
       if (name === field) setValue(field, id, { shouldDirty: true, shouldValidate: true })
       else resetField(name, { defaultValue: value })
     }
@@ -169,6 +197,10 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
         draftKey,
         name: values.name, phone: normalizePhone(values.phone), plate: normalizePlate(values.plate),
         generationId: values.generationId,
+        clientNote: values.clientNote?.key === normalizePhone(values.phone) ? values.clientNote.text : undefined,
+        vehicleNote: values.vehicleNote?.key === JSON.stringify([normalizePhone(values.phone), normalizePlate(values.plate), values.generationId])
+          ? values.vehicleNote.text : undefined,
+        orderNote: values.orderNote,
         items: items.map(line => ({
           source: line.source, id: line.id, quantity: line.quantity,
           name: line.source === 'custom' || line.name !== line.originalName ? line.name : undefined,
@@ -203,6 +235,8 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
             <Field label={copy.name} {...register('name')} autoComplete="off" maxLength={160} aria-invalid={!!errors.name} />
             <Controller name="phone" control={control} render={({ field }) =>
               <PhoneField value={field.value} onChange={field.onChange} onBlur={field.onBlur} inputRef={field.ref} error={!!errors.phone} />} />
+            <NoteField label={copy.clientNote} value={clientNote} disabled={!phone || checkedPhone !== phone}
+              onChange={text => setValue('clientNote', { key: phone, text })} />
             <h3 className="order-vehicle-heading">{copy.vehicle}</h3>
             {!!prefill?.vehicles.length&&<div className="field order-client-vehicle"><span>Автомобиль клиента</span>
               <Dropdown label="Автомобиль клиента" value={prefill.vehicles.find(vehicle=>vehicle.plate===normalizePlate(draft.plate??''))?.id??''}
@@ -233,13 +267,19 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
                     onChange={event => field.onChange(formatPlate(event.target.value))} />} />
               </div>
             </div>
+            <NoteField label={copy.vehicleNote} value={vehicleNote}
+              disabled={!vehicleKey || checkedPhone !== phone || vehicleLookup?.plate !== plate
+                || !!existingVehicle && (existingVehicle.clientId !== client?.id || existingVehicle.generationId !== draft.generationId)}
+              onChange={text => setValue('vehicleNote', { key: vehicleKey, text })} />
+            <NoteField label={copy.orderNote} value={draft.orderNote ?? ''}
+              onChange={text => setValue('orderNote', text)} />
           </div>
           <div className="order-checklist">
             <OrderChecklist choices={choices} items={items} add={add} loading={loadingChoices} showErrors={attempted}
               change={line => setItems(previous => previous.map(item => sameChoice(line, item) ? line : item))}
               remove={line => setItems(previous => previous.filter(item => !sameChoice(line, item)))} />
             <OrderFooter items={items} total={total} feedback={<>
-              {lookupError && <p className="order-error" role="alert">{copy.lookupError}</p>}
+              {(lookupError || vehicleLookupError) && <p className="order-error" role="alert">{copy.lookupError}</p>}
               {(brands?.error || models?.error || generations?.error) && <p className="order-error" role="alert">{copy.vehicleError}</p>}
               {catalogError && <p className="order-error" role="alert">{copy.catalogError}</p>}
               {summary.length > 0 && <p className="order-error" role="alert">{summary.join(' ')}</p>}
@@ -255,6 +295,19 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
       </form>
     </Modal>
   </>
+}
+
+function NoteField({ label, value, disabled, onChange }: {
+  label: string; value: string; disabled?: boolean; onChange: (value: string) => void
+}) {
+  return <details className="order-note">
+    <summary><span>{label}</span><span className="order-note-preview">{value.trim()}</span></summary>
+    <label className="field">
+      <textarea aria-label={label} rows={2} maxLength={noteLimit} value={value}
+        placeholder={disabled ? copy.noteIdentity : copy.notePlaceholder}
+        disabled={disabled} onChange={event => onChange(event.target.value)} />
+    </label>
+  </details>
 }
 
 function PhoneField({ value, onChange, onBlur, inputRef, error }: {

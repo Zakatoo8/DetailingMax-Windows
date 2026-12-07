@@ -45,6 +45,9 @@ pub struct NewOrder {
     plate: String,
     items: Vec<Line>,
     draft_key: Option<String>,
+    client_note: Option<String>,
+    vehicle_note: Option<String>,
+    order_note: Option<String>,
 }
 
 #[derive(Debug)]
@@ -84,6 +87,18 @@ pub(crate) fn valid_plate(plate: &str) -> bool {
 
 fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
     let name = input.name.trim();
+    let client_note = input.client_note.as_deref().map(str::trim);
+    let vehicle_note = input.vehicle_note.as_deref().map(str::trim);
+    let order_note = input.order_note.as_deref().unwrap_or("").trim();
+    if [client_note, vehicle_note, Some(order_note)]
+        .into_iter()
+        .flatten()
+        .any(|note| note.chars().count() > 4000)
+    {
+        return Err(SaveError::Invalid(
+            "Заметка должна быть не длиннее 4000 символов.",
+        ));
+    }
     let phone = input.phone.as_bytes();
     if name.is_empty()
         || name.chars().count() > 80
@@ -135,8 +150,8 @@ fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
         |row| row.get(0),
     )?;
     tx.execute(
-        "UPDATE clients SET archived=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1",
-        [client_id],
+        "UPDATE clients SET archived=0,notes=coalesce(?2,notes),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1",
+        params![client_id, client_note],
     )?;
     let existing: Option<(i64, String, i64)> = tx
         .query_row(
@@ -149,7 +164,10 @@ fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
         Some((id, generation, owner))
             if generation == input.generation_id && owner == client_id =>
         {
-            tx.execute("UPDATE vehicles SET archived=0 WHERE id=?1", [id])?;
+            tx.execute(
+                "UPDATE vehicles SET archived=0,notes=coalesce(?2,notes) WHERE id=?1",
+                params![id, vehicle_note],
+            )?;
             id
         }
         Some(_) => {
@@ -159,15 +177,15 @@ fn save(db: &Connection, input: NewOrder) -> Result<i64, SaveError> {
         }
         None => {
             tx.execute(
-                "INSERT INTO vehicles (client_id, generation_id, plate) VALUES (?1, ?2, ?3)",
-                params![client_id, input.generation_id, input.plate],
+                "INSERT INTO vehicles (client_id, generation_id, plate, notes) VALUES (?1, ?2, ?3, coalesce(?4,''))",
+                params![client_id, input.generation_id, input.plate, vehicle_note],
             )?;
             tx.last_insert_rowid()
         }
     };
     tx.execute(
-        "INSERT INTO orders (id, client_id, vehicle_id) SELECT max(coalesce((SELECT max(id) FROM orders),0),coalesce((SELECT max(order_id) FROM order_deletions),0))+1,?1,?2",
-        params![client_id, vehicle_id],
+        "INSERT INTO orders (id, client_id, vehicle_id, note) SELECT max(coalesce((SELECT max(id) FROM orders),0),coalesce((SELECT max(order_id) FROM order_deletions),0))+1,?1,?2,?3",
+        params![client_id, vehicle_id, order_note],
     )?;
     let order_id = tx.last_insert_rowid();
     for line in input.items {
@@ -328,6 +346,9 @@ mod tests {
             generation_id: "lada/2114/I-2001".into(),
             plate: "Н016КМ164".into(),
             draft_key: None,
+            client_note: None,
+            vehicle_note: None,
+            order_note: None,
             items: vec![Line {
                 source: Source::Stock,
                 name: None,
@@ -349,7 +370,11 @@ mod tests {
             [],
         )
         .unwrap();
-        let order = save(&db, input()).unwrap();
+        let mut first = input();
+        first.client_note = Some("Писать в мессенджер".into());
+        first.vehicle_note = Some("Проверить зеркало".into());
+        first.order_note = Some("Заберут к 18:00".into());
+        let order = save(&db, first).unwrap();
         let item: (i64, i64, i64, bool) = db.query_row(
             "SELECT default_price, price, quantity, completed FROM order_items WHERE order_id=?1",
             [order], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)),
@@ -362,7 +387,24 @@ mod tests {
         );
         let mut next = input();
         next.name = "Другое имя".into();
-        save(&db, next).unwrap();
+        let next_order = save(&db, next).unwrap();
+        let notes: (String, String, String, String) = db
+            .query_row(
+                "SELECT (SELECT notes FROM clients), (SELECT notes FROM vehicles),
+                    (SELECT note FROM orders WHERE id=?1), (SELECT note FROM orders WHERE id=?2)",
+                params![order, next_order],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            notes,
+            (
+                "Писать в мессенджер".into(),
+                "Проверить зеркало".into(),
+                "Заберут к 18:00".into(),
+                String::new()
+            )
+        );
         let counts: (i64, i64, i64, String) = db
             .query_row(
                 "SELECT (SELECT count(*) FROM clients), (SELECT count(*) FROM vehicles),

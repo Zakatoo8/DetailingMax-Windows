@@ -5,6 +5,14 @@ import { parseMoney } from '../../lib/money'
 import { ru } from '../../i18n/ru'
 
 const copy = ru.newOrder
+export const noteLimit = 4000
+const noteText = z.string().max(noteLimit)
+const scopedNote = z.object({ key: z.string(), text: noteText })
+export const orderNotes = z.object({
+  clientNote: scopedNote.optional(),
+  vehicleNote: scopedNote.optional(),
+  orderNote: noteText.optional(),
+})
 
 export const orderFields = z.object({
   name: z.string().trim().min(1, copy.requiredName).refine(name => [...name].length <= 80, copy.invalidName),
@@ -13,7 +21,7 @@ export const orderFields = z.object({
   modelId: z.string().min(1, copy.requiredModel),
   generationId: z.string().min(1, copy.requiredGeneration),
   plate: z.string().refine(isValidPlate, copy.invalidPlate),
-})
+}).extend(orderNotes.shape)
 
 export type OrderFields = z.infer<typeof orderFields>
 export type Source = 'service' | 'stock' | 'special' | 'custom'

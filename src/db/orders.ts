@@ -8,6 +8,9 @@ export interface CreateOrderInput {
   plate: string
   generationId: string
   draftKey?: string
+  clientNote?: string
+  vehicleNote?: string
+  orderNote?: string
   items: Array<{ source: 'service' | 'stock' | 'special' | 'custom'; id: number; name?: string; quantity: number; price: number; completed: boolean }>
 }
 

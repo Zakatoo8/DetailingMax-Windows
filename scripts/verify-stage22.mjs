@@ -46,7 +46,7 @@ export async function verifyStage22({ cdp, evaluate, invoke, until, output }) {
             rightHeading: box('.order-checklist-header h3'),
             nameField: box('.order-details .field'),
             searchField: box('.order-choice-search .field'),
-            lastCarField: box('.order-car-fields > div:last-child label.field'),
+            lastNote: box('.order-details > .order-note:last-child'),
           }
         })()`)
         if (baseline) assert.deepEqual(layout.boxes, baseline, `${width}×${height} / ${theme} / ${sample}`)
@@ -56,8 +56,8 @@ export async function verifyStage22({ cdp, evaluate, invoke, until, output }) {
         assert.equal(layout.leftHeading[1], layout.rightHeading[1])
         assert.deepEqual(layout.nameField.slice(1), layout.searchField.slice(1))
         const bottom = ([, y, , height]) => y + height
-        assert.ok(Math.abs(bottom(layout.lastCarField) - bottom(layout.boxes.at(-1))) <= 0.5,
-          `${width}×${height} / ${theme} / ${sample}: car fields and primary action must share a bottom edge`)
+        assert.ok(Math.abs(bottom(layout.lastNote) - bottom(layout.boxes.at(-1))) <= 0.5,
+          `${width}×${height} / ${theme} / ${sample}: notes and primary action must share a bottom edge`)
         if (sample === 30) assert.ok(layout.overflow)
         const image = await cdp('Page.captureScreenshot', { format: 'png' })
         await writeFile(join(output, `order-${width}x${height}-${theme}-${sample}.png`), Buffer.from(image.data, 'base64'))
@@ -178,6 +178,43 @@ export async function verifyStage22({ cdp, evaluate, invoke, until, output }) {
     }
     await until("!document.querySelector('[role=dialog]')")
   }
+  const noteFields = {
+    name: 'Проверка заметок', phone: '+7 (900) 002-27-22', plate: 'А 227 АА 77',
+    brandId: 'lada', modelId: 'lada/2114', generationId: 'lada/2114/I-2001',
+  }
+  const noteItems = [{ source: 'custom', id: 1, name: 'Мойка', defaultPrice: null, quantity: 1, priceText: '100', completed: false }]
+  const noteSelector = index => `.new-order-form .order-note:nth-of-type(${index})`
+  await invoke('store_order_draft', { key: 'draft:new-order:default', payload: JSON.stringify({ fields: noteFields, items: noteItems }) })
+  await click(select('.dock .plus'))
+  await until("document.querySelectorAll('.order-note textarea:not(:disabled)').length === 3")
+  await until("document.querySelector('.new-order-modal').getAnimations().every(animation => animation.playState !== 'running')")
+  const fixedAreas = "[...document.querySelectorAll('.new-order-modal,.order-checklist-header,.order-totals')].map(node => node.getBoundingClientRect().toJSON())"
+  const before = await evaluate(fixedAreas)
+  const notes = ['Писать в мессенджер', 'Проверить зеркало', 'Заберут к 18:00']
+  for (const [index, note] of notes.entries()) {
+    const section = select(noteSelector(index + 1))
+    await evaluate(`${section}.open = true; ${section}.querySelector('textarea').focus()`)
+    await cdp('Input.insertText', { text: note })
+    await until(`${section}.querySelector('textarea').value === ${JSON.stringify(note)}`)
+  }
+  assert.deepEqual(await evaluate(fixedAreas), before)
+  await click(select('.new-order-modal .close'))
+  await until("!document.querySelector('.new-order-form')")
+  await click(select('.dock .plus'))
+  await until("document.querySelectorAll('.order-note textarea:not(:disabled)').length === 3")
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.order-note textarea')].map(field => field.value)"), notes)
+  for (const theme of ['light', 'dark']) {
+    await evaluate(`document.documentElement.dataset.theme = '${theme}'`)
+    const image = await cdp('Page.captureScreenshot', { format: 'png' })
+    await writeFile(join(output, `order-notes-${theme}.png`), Buffer.from(image.data, 'base64'))
+  }
+  await click(select('.new-order-form button[type=submit]'))
+  await until("!document.querySelector('.new-order-form')")
+  assert.equal((await invoke('find_client_by_phone', { phone: '+79000022722' })).notes, notes[0])
+  assert.equal((await invoke('find_vehicle_by_plate', { plate: 'А227АА77' })).notes, notes[1])
+  const newOrder = (await invoke('list_order_summaries')).find(order => order.plate === 'А227АА77')
+  assert.equal(newOrder.note, notes[2])
+  console.log('New order notes: independent scroll, draft restoration and persistence passed.')
   console.log(`Stage 22: ${measurements.length} viewport/theme/checklist cases passed.`)
   console.log('Stage 22: main sections and modal actions fit at 1024×640.')
 }

@@ -4,9 +4,10 @@ import { Modal, Toast } from '../../components/ui'
 import { getSetting } from '../../db/settings'
 import { ru } from '../../i18n/ru'
 import NewOrder, { type OrderDraft } from './NewOrder'
+import { orderNotes } from './order-draft'
 
 const draftSchema = z.object({
-  fields: z.object({ name:z.string(), phone:z.string(), brandId:z.string(), modelId:z.string(), generationId:z.string(), plate:z.string() }),
+  fields: z.object({ name:z.string(), phone:z.string(), brandId:z.string(), modelId:z.string(), generationId:z.string(), plate:z.string() }).extend(orderNotes.shape),
   items: z.array(z.object({
     source:z.enum(['service','stock','special','custom']), id:z.int(), name:z.string(), originalName:z.string().optional(),
     defaultPrice:z.int().nullable(), stock:z.int().optional(), quantity:z.int().positive(), priceText:z.string(), completed:z.boolean(),
