@@ -613,7 +613,11 @@ mod tests {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Removal { Removed, Missing, Paid }
+enum Removal {
+    Removed,
+    Missing,
+    Paid,
+}
 
 fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<Removal> {
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
@@ -677,8 +681,17 @@ mod deletion_tests {
             VALUES('2026-11-29T09:00:00Z',60,1,1,1);
           INSERT INTO customer_payments(order_id,amount,method) VALUES(1,1,'cash');").unwrap();
         assert_eq!(remove_order(&db, 1).unwrap(), Removal::Paid);
-        assert_eq!(db.query_row("SELECT stock FROM products", [], |row| row.get::<_, i64>(0)).unwrap(), -1);
-        assert_eq!(db.query_row("SELECT count(*) FROM order_deletions", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!(
+            db.query_row("SELECT stock FROM products", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            -1
+        );
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM order_deletions", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
         db.execute("DELETE FROM customer_payments", []).unwrap();
         assert_eq!(remove_order(&db, 1).unwrap(), Removal::Removed);
         assert_eq!(remove_order(&db, 1).unwrap(), Removal::Missing);

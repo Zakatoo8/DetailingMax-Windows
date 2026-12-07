@@ -87,7 +87,7 @@ export function AppointmentEditor({entry,seed,day,hour,entries,clients,vehicles,
     }catch(error){setError(typeof error==='string'?error:'Не удалось сохранить запись.')}
     finally{saving.current=false;setBusy(false)}
   }
-  return <Modal open title={entry?'Запись в календаре':'Новая запись'} onChange={open=>{if(!open&&!busy)onClose()}}>
+  return <Modal open title={entry?'Запись в календаре':'Новая запись'} className="calendar-editor-modal" onChange={open=>{if(!open&&!busy)onClose()}}>
     <form className="new-order-form calendar-editor" onSubmit={save}>
       <fieldset disabled={busy} className="order-columns">
         <div className="inventory-form">
@@ -102,26 +102,30 @@ export function AppointmentEditor({entry,seed,day,hour,entries,clients,vehicles,
           <label className="field"><span>Комментарий</span><textarea value={comment} onChange={e=>setComment(e.target.value)}/></label>
           {draft.notice}
         </div>
-        <div className="inventory-form">
-          {!seed&&!!vehicles.filter(v=>v.clientId===clientId).length&&<div className="field"><span>Автомобили клиента</span>
+        <div className="calendar-editor-column">
+          <div className="inventory-form calendar-editor-body">
+          <div className="calendar-vehicle-slot">{!seed&&!!vehicles.filter(v=>v.clientId===clientId).length&&<div className="field"><span>Автомобили клиента</span>
             <Dropdown label="Автомобили клиента" value={selectedVehicle?.id??''} disabled={busy}
               options={[{value:'',label:'Другой автомобиль'},...vehicles.filter(v=>v.clientId===clientId).map(v=>({value:v.id,label:formatPlate(v.plate)}))]}
               onChange={value=>{const found=vehicles.find(v=>v.id===Number(value));setPlate(found?formatPlate(found.plate):'');setGeneration(found?.generationId??'');setOrderId(null)}}/>
-          </div>}
+          </div>}</div>
           <Field label="Госномер" readOnly={!!seed} required value={plate} onChange={e=>{setPlate(formatPlate(e.target.value));setGeneration('');setOrderId(null)}}/>
-          {selectedVehicle ? <p className="order-muted">Автомобиль найден в базе.</p> : <>
+          <div className="calendar-catalog-slot">{selectedVehicle ? <p className="order-muted">Автомобиль найден в базе.</p> : <div className="calendar-fields">
             <CatalogPicker label="Марка" options={brands?.options??[]} value={brand} onSelect={id=>{setBrand(id);setModel('');setGeneration('')}} onBlur={()=>{}}/>
             <CatalogPicker label="Модель" disabled={!brand} options={models?.options??[]} value={model} onSelect={id=>{setModel(id);setGeneration('')}} onBlur={()=>{}}/>
             <CatalogPicker label="Поколение" disabled={!model} options={generations?.options??[]} value={generation} onSelect={setGeneration} onBlur={()=>{}}/>
-          </>}
+          </div>}</div>
           <div className="field"><span>Связанный заказ</span>
             <Dropdown label="Связанный заказ" value={orderId??''} disabled={busy||!!seed} onChange={value=>setOrderId(Number(value)||null)}
               options={[{value:'',label:'Без заказа'},...availableOrders.map(order=>({value:order.id,label:'Заказ №'+order.id}))]}/>
           </div>
-                    {!seed&&!orderId&&<label><input type="checkbox" checked={createOrder} onChange={e=>setCreateOrder(e.target.checked)}/> {ru.planning.createOrder}</label>}
+          {!seed&&!orderId&&<label><input type="checkbox" checked={createOrder} onChange={e=>setCreateOrder(e.target.checked)}/> {ru.planning.createOrder}</label>}
+          </div>
+          <div className="calendar-editor-feedback">
           {collision&&<p className="order-warning">{ru.planning.conflict}</p>}
           {bayId!==null&&<label><input type="checkbox" checked={allowOverlap} onChange={e=>setAllowOverlap(e.target.checked)}/> {ru.planning.allowOverlap}</label>}
           {error&&<p role="alert" className="order-error">{error}</p>}
+          </div>
           <div className="inventory-controls"><Button type="submit">Сохранить запись</Button>
             {entry?.orderId&&!seed&&<Button ghost onClick={()=>onOrder(entry.orderId!)}>Открыть заказ</Button>}
             {entry&&<Button ghost onClick={()=>setDeleting(true)}>Удалить запись</Button>}</div>

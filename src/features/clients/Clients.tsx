@@ -1,3 +1,4 @@
+import { ListSkeleton } from '../../components/ui/ListSkeleton'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect,useMemo,useRef,useState } from 'react'
 import { Controller,useForm } from 'react-hook-form'
@@ -68,9 +69,9 @@ export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revis
       <Dropdown label={copy.sortLabel} value={sort} onChange={value=>{intro.stop();setSort(value);scroller.current?.scrollTo(0,0)}}
         options={[{value:'date',label:copy.sortDate},{value:'total',label:copy.sortTotal},{value:'name',label:copy.sortName}]}/>
       <Button onClick={()=>setCreating(true)}>{copy.newClient}</Button></div>
-    {error&&<p role="alert" className="order-error">{error}</p>}
-    <div className="inventory-scroll" ref={scroller}>{!filtered.length&&!error?<div className="empty-state">
-      {!entries?copy.loading:query.trim()?copy.noMatches:copy.empty}</div>
+    <div className="list-feedback">{error&&<p role="alert" className="order-error">{error}</p>}</div>
+    <div className="inventory-scroll" ref={scroller} aria-busy={!entries&&!error}>{!entries&&!error?<ListSkeleton rowClassName="client-row" />:!filtered.length&&!error?<div className="empty-state">
+      {query.trim()?copy.noMatches:copy.empty}</div>
       :virtual?<div style={{height:rows.getTotalSize(),position:'relative'}}>{rows.getVirtualItems().map(item=><div key={filtered[item.index].client.id} data-index={item.index}
         ref={rows.measureElement} className="inventory-virtual-row"
         style={{position:'absolute',top:item.start,width:'100%'}}>{row(filtered[item.index],item.index)}</div>)}</div>:filtered.map(row)}</div>

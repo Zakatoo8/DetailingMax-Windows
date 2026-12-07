@@ -355,7 +355,12 @@ pub fn close(app: AppHandle) {
             }
             Err(error) => {
                 eprintln!("Closing backup deadline: {error}");
-                crate::diagnostics::event(&app, "ERROR", "closing_backup_timeout", serde_json::json!({}));
+                crate::diagnostics::event(
+                    &app,
+                    "ERROR",
+                    "closing_backup_timeout",
+                    serde_json::json!({}),
+                );
             }
         }
         crate::settings::close_database(&app);

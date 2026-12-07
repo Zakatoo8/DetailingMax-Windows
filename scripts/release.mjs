@@ -27,7 +27,7 @@ await mkdir(output, { recursive: true })
 const staging = await mkdtemp(join(output, '.build-'))
 const variants = [
   { key: 'offline', label: 'Автономный, основной', args: ['build', '--config', 'src-tauri/tauri.offline.conf.json'] },
-  { key: 'online', label: 'Компактный, запасной', args: ['bundle', '--bundles', 'nsis'] },
+  { key: 'online', label: 'Компактный, запасной', args: ['bundle', '--bundles', 'nsis', '--no-binary-patching'] },
 ]
 const files = []
 const manifest = [`DetailingMax ${version} · Windows x64`, '']
@@ -35,7 +35,7 @@ for (const variant of variants) {
   run(process.execPath, [tauri, ...variant.args])
   const name = `DetailingMax-${version}-${variant.key}-setup.exe`
   const path = join(staging, name)
-  run('pwsh', ['-NoProfile', '-File', 'src-tauri/custom-installer/pack.ps1', '-Destination', path,
+  run('pwsh', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'src-tauri/custom-installer/pack.ps1', '-Destination', path,
     ...(variant.key === 'online' ? ['-Compact'] : [])])
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(path)) hash.update(chunk)

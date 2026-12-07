@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useCloseDraft } from '../../app/app-close'
 import { Badge, Button, Modal, OrderPlate } from '../../components/ui'
 import type { PurchaseStatus } from '../../db/inventory'
-import { orders, type OrderSummary } from '../../db/orders'
+import { orders, type OrderChanges, type OrderSummary } from '../../db/orders'
 import { ru } from '../../i18n/ru'
-import { track } from '../../lib/track'
+import { invoke, track } from '../../lib/track'
 import { formatGeneration } from '../../lib/catalog'
 import { formatMoneyNumber, parseMoney } from '../../lib/money'
 import { formatPhone } from '../../lib/phone'
-import { OrderAmount, OrderChecklist } from '../orders/OrderChecklist'
+import { OrderChecklist, OrderFooter } from '../orders/OrderChecklist'
 import { orderTotal, type Choice, type Line } from '../orders/order-draft'
 import { useOrderChoices } from '../orders/use-order-catalog'
 
@@ -24,12 +24,14 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
   const [revision, setRevision] = useState(0)
   const [items, setItems] = useState<DetailLine[]>()
   const [note, setNote] = useState(order.note)
+  const [history, setHistory] = useState<OrderChanges[]>([])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const busy = useRef(false)
   const originalItems = useRef('')
   const draft = useCloseDraft({
-    id: 'order:' + order.id, busy: saving, ready: items !== undefined,
+    id: 'order:' + order.id, busy: saving || exporting, ready: items !== undefined,
     dirty: note !== order.note || (items !== undefined && JSON.stringify(items) !== originalItems.current),
     read: () => ({note, items}),
     restore: value => { setNote(value.note); if (value.items) setItems(value.items) },
@@ -47,6 +49,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
       originalItems.current = JSON.stringify(loaded)
       setItems(loaded)
       setRevision(result.revision)
+      setHistory(result.changes)
     }, () => { if (alive) setError(copy.detailError) })
     return () => { alive = false }
   }, [order.id])
@@ -56,6 +59,23 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
     setItems(previous => previous?.some(line=>same(line,choice))
       ? previous.map(line=>same(line,choice) ? {...line,quantity:Math.min(Number.MAX_SAFE_INTEGER,line.quantity+1)} : line)
       : [...(previous ?? []),{...choice,originalName:choice.name,quantity:1,priceText:choice.source==='custom'||choice.defaultPrice===null?'':formatMoneyNumber(choice.defaultPrice),completed:false}])
+  }
+  async function exportPdf() {
+    if (busy.current || exporting) return
+    busy.current = true
+    setExporting(true)
+    setError('')
+    try {
+      const { makeOrderPdf } = await import('../orders/order-pdf')
+      const saved = await orders.details(order.id)
+      const bytes = await makeOrderPdf(order, saved.items)
+      await invoke('save_order_pdf', { id: order.id, bytes: Array.from(bytes) })
+    } catch (reason) {
+      setError(typeof reason === 'string' ? reason : ru.orderStage22.exportError)
+    } finally {
+      busy.current = false
+      setExporting(false)
+    }
   }
   async function save(status: Status) {
     if (!items || total === null || busy.current) return
@@ -96,20 +116,29 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
             <span>{copy.received(stamp.format(new Date(order.receivedAt)))}</span>
             <span><Badge index={badge[order.status]} /> · {stamp.format(new Date(order.statusChangedAt))}</span>
           </div>
-          <Payments kind="customer" id={order.id} total={order.total}/>
           <label className="field"><span>{copy.note}</span><textarea value={note} onChange={event => setNote(event.target.value)} /></label>
+          <Payments kind="customer" id={order.id} total={order.total}/>
+          <details className="order-history">
+            <summary>{copy.history}</summary>
+            {history.length ? <ul>{history.map(change => <li key={change.id}>
+              <time dateTime={change.changedAt}>{stamp.format(new Date(change.changedAt))}</time>
+              <span>{ru.orderStage22.historyLabels[change.kind]}</span>
+            </li>)}</ul> : <p>{copy.noHistory}</p>}
+          </details>
           {draft.notice}
         </div>
         <div className="order-checklist">
-          {items && <>
-            <OrderChecklist choices={choices} items={items} add={add} unavailable={catalogError} loading={loadingChoices} showCompletion
+            <OrderChecklist choices={items ? choices : []} items={items ?? []} add={items ? add : () => {}} loading={!items && !error || loadingChoices} showCompletion
               change={line=>setItems(previous=>previous?.map(item=>same(item,line)?{...item,...line}:item))}
               remove={line=>setItems(previous=>previous?.filter(item=>!same(item,line)))} />
-          </>}
-          {!items && !error && <div className="car-skeleton" aria-busy="true" />}
-          {error && <p className="order-error" role="alert">{error}</p>}
-          <div className="order-totals"><OrderAmount total={total} />
-            <Button disabled={saving || !items || total===null} onClick={()=>void save(order.status)}>{copy.save}</Button></div>
+          <OrderFooter items={items ?? []} total={total} showCompletion feedback={<>
+            {catalogError && <p className="order-error" role="alert">{ru.newOrder.catalogError}</p>}
+            {error && <p className="order-error" role="alert">{error}</p>}
+          </>} actions={<>
+            <Button ghost disabled={saving || exporting || !items} title={ru.orderStage22.pdfSavedOrder}
+              onClick={() => void exportPdf()}>{ru.orderStage22.exportPdf}</Button>
+            <Button disabled={saving || exporting || !items || total===null} onClick={()=>void save(order.status)}>{copy.save}</Button>
+          </>} />
         </div>
       </div>
     </Modal>

@@ -6,6 +6,7 @@
 .settings-columns nav button{text-align:left;padding:11px 14px;border-radius:12px;color:var(--muted-ink);font-size:14px;font-weight:600;border:1px solid transparent}
 .settings-columns nav button[aria-current]{background:var(--s);color:var(--t);border-color:var(--b)}
 .settings-body{overflow:auto;min-height:0;padding:3px;}
+.settings-body:has(> .inventory-page){display:grid;grid-template-rows:20px minmax(0,1fr);overflow:hidden}
 .settings-tile{min-height:57px;padding:11px 16px;display:flex;justify-content:space-between;gap:14px;align-items:center;background:var(--s);border:1px solid var(--b);border-radius:16px;margin-bottom:10px;font-size:14px;animation:inventory-row-in .5s var(--ease) both}
 .settings-tile:nth-child(2){animation-delay:.06s}.settings-tile:nth-child(3){animation-delay:.12s}
 .settings-tile small{display:block;color:var(--muted-ink);margin-top:3px}

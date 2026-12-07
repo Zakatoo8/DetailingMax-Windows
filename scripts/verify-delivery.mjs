@@ -56,6 +56,7 @@ try {
       const pair=pending.get(message.id)
       if(pair){pending.delete(message.id);if(message.error)pair.reject(message.error);else pair.resolve(message.result)}
     }
+    await until("typeof window.__TAURI_INTERNALS__?.invoke === 'function'")
   }
   await connect()
   function cdp(method,params={}){
@@ -74,6 +75,8 @@ try {
     if(!r.ok)throw Error(r.error)
     return r.value
   }
+  const appInfo = await invoke('get_app_info')
+  assert.equal(resolve(appInfo.path), resolve(root, 'db'), 'The test executable must use the isolated QA database')
   const bytes=[...await readFile('reference/excel-examples/prai_774_s_23_09_26.xlsx')]
   await invoke('replace_supplier_price',{filename:'prai_774_s_23_09_26.xlsx',bytes,
     draft:{date:'2026-09-23',expectedCurrent:null,allowOlder:false,levels:{}}})
@@ -100,14 +103,35 @@ try {
   assert.equal(rows.filter(p=>p.method==='supplier').reduce((a,p)=>a+p.amount,0),item.cost)
   await invoke('create_order',{input:{name:'Тестовый клиент',phone:'+79000001010',generationId:'lada/2114/I-2001',plate:'А111АА77',
     items:Array.from({length:50},(_,i)=>({source:'custom',id:-i-1,name:'Работа '+(i+1),quantity:1,price:100,completed:false}))}})
-  async function until(js) {
-    for(let i=0;i<70;i++){
+  async function until(js, timeoutMs = 10_500) {
+    const deadline = Date.now() + timeoutMs
+    do {
       if(await evaluate(js))return
       await wait(150)
-    }
+    } while (Date.now() < deadline)
     throw Error('UI not ready: '+js+' / '+await evaluate('document.body.innerText.slice(0,350)'))
   }
+  await until("!!document.querySelector('.theme-choice button')")
+  assert.equal(await evaluate("!!document.querySelector('#user-name')"), false)
+  await evaluate("document.querySelector('.theme-choice button:last-child').focus()")
+  await until("document.documentElement.dataset.theme === 'dark'")
+  const stage22Output = process.env.DETAILINGMAX_LAYOUT_SCREENSHOTS
+  if (stage22Output) await mkdir(resolve(stage22Output), { recursive: true })
+  async function captureThemeChoice(theme) {
+    if (!stage22Output) return
+    const png = await cdp('Page.captureScreenshot', { format: 'png' })
+    await writeFile(resolve(stage22Output, `theme-choice-${theme}.png`), Buffer.from(png.data, 'base64'))
+  }
+  await captureThemeChoice('dark')
+  await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
+  await until("document.documentElement.dataset.theme === (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')")
+  await evaluate("document.querySelector('.theme-choice button:first-child').focus()")
+  await until("document.documentElement.dataset.theme === 'light'")
+  await captureThemeChoice('light')
+  await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+  await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
   await until("!!document.querySelector('#user-name')")
+  assert.equal(await invoke('get_setting',{key:'theme'}),'light')
   await evaluate("document.querySelector('#user-name').focus()")
   await cdp('Input.insertText',{text:'Тест'})
   await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
@@ -192,7 +216,7 @@ try {
   await until("document.querySelector('.payment-entries')?.textContent.includes('Наличными')")
   const savedPayment=(await invoke('list_payments',{kind:'customer',id:order+1}))[0]
   assert.deepEqual([savedPayment.method,savedPayment.amount],['cash',1230])
-  await evaluate("document.querySelector('.order-totals button').click()")
+  await evaluate("document.querySelector('.order-totals .btn:last-child').click()")
   await until("!document.querySelector('.order-detail-modal')")
   const saved=await invoke('read_order_details',{id:order+1})
   assert.equal(saved.items[0].name,'Переименованная работа')
@@ -274,8 +298,10 @@ try {
     await until(`document.querySelector('${cartCount}')?.textContent==='${n}'&&!document.querySelector('${cartPlus}').disabled`)
     assert.deepEqual(await evaluate(geometry),originalCart)
   }
-  await evaluate("document.querySelector('.supplier-cart-footer .btn.ghost').click()")
+  await evaluate("navigator.clipboard.writeText = async value => { window.qaCopiedRequest = value }; document.querySelector('.supplier-cart-footer .btn.ghost').click()")
   await until("!!document.querySelector('.supplier-cart-actions .supplier-cart-feedback p')?.textContent")
+  assert.ok(await evaluate("typeof window.qaCopiedRequest === 'string' && window.qaCopiedRequest.length > 0"))
+  await evaluate("delete navigator.clipboard.writeText; delete window.qaCopiedRequest")
   assert.deepEqual(await evaluate(geometry),originalCart)
   for(let n=9;n>=4;n--){
     await evaluate(`document.querySelector('${cartMinus}').click()`)
@@ -386,18 +412,26 @@ try {
   await until("!!document.querySelector('.order-meta textarea')")
   await evaluate("document.querySelector('.order-meta textarea').focus()")
   await cdp('Input.insertText',{text:'Несохранённая заметка'})
+  await until("document.querySelector('.order-meta textarea')?.value === 'Несохранённая заметка'")
   await evaluate("document.querySelector('.payment-panel').open=true")
   await until("!!document.querySelector('.payment-form input')")
   await evaluate("document.querySelector('.payment-form input').focus()")
   await cdp('Input.insertText',{text:'10'})
+  await until("document.querySelector('.payment-form input')?.value === '10'")
   const failureDb = new DatabaseSync(join(root,'db','detailingmax.sqlite3'))
   try {
     failureDb.exec("CREATE TRIGGER qa_block_close_draft BEFORE INSERT ON settings WHEN new.key LIKE 'draft:close:v1:order:%' BEGIN SELECT RAISE(FAIL,'qa blocked draft'); END")
     exitFromWindows()
-    await until("!document.querySelector('.app-close-modal') && !!document.querySelector('.toast button')")
+    await until(
+      "!document.querySelector('.app-close-modal') && document.querySelector('.toast')?.textContent.includes('Не удалось выполнить операцию с базой данных.')",
+      20_000,
+    )
     assert.equal(await evaluate("document.querySelector('.order-meta textarea').value"),'Несохранённая заметка')
-    failureDb.exec('DROP TRIGGER qa_block_close_draft')
-  } finally { failureDb.close() }
+    assert.equal(await evaluate("document.querySelector('.payment-form input').value"),'10')
+  } finally {
+    try { failureDb.exec('DROP TRIGGER IF EXISTS qa_block_close_draft') }
+    finally { failureDb.close() }
+  }
   exitFromWindows()
   await waitForExit()
   await restart()
@@ -469,6 +503,10 @@ try {
     await evaluate(selector+".closest('[role=dialog]').querySelector('.close').click()")
   }
   console.log('E2E passed: stable supplier catalog and cart geometry, rapid quantity changes, scroll and search retention, orders, payments, stock, XLSX, calendar, statistics, themes, animations, CSP, and native close with draft recovery. A simulated write failure kept the application and input open.')
+  if (stage22Output) {
+    const { verifyStage22 } = await import('./verify-stage22.mjs')
+    await verifyStage22({ cdp, evaluate, invoke, until, output: resolve(stage22Output) })
+  }
 } finally {
   socket?.close()
   app?.kill()

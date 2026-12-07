@@ -1,5 +1,5 @@
 import { useAppReducedMotion } from '../../app/motion-preference'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { animate, AnimatePresence, motion } from 'motion/react'
 import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '../../components/ui'
@@ -9,26 +9,58 @@ import { formatMoney, parseMoney } from '../../lib/money'
 import { normalizeCatalogName, searchCatalog } from '../../lib/catalog'
 import { CatalogPicker, type PickerOption } from './CatalogPicker'
 import { choiceDetail } from './use-order-catalog'
-import type { Choice, Line } from './order-draft'
+import { orderBreakdown, type Choice, type Line } from './order-draft'
 
 const copy = ru.newOrder
 const lineKey = (line: Choice) => line.source + ':' + line.id
 const customPrefix = 'custom:'
 const groups = ['service', 'stock', 'special'] as const
 
-export function OrderChecklist({ choices, items, add, change, remove, unavailable, loading, showErrors = false, showCompletion = false }: {
+export function OrderChecklist({ choices, items, add, change, remove, loading, showErrors = false, showCompletion = false }: {
   choices: readonly Choice[]
   items: readonly Line[]
   add: (choice: Choice) => void
   change: (line: Line) => void
   remove: (line: Line) => void
-  unavailable: boolean
   loading: boolean
   showErrors?: boolean
   showCompletion?: boolean
 }) {
   const reduced = useAppReducedMotion()
   const [editKey, setEditKey] = useState('')
+  const [picked, setPicked] = useState<{key: string}>()
+  const [highlight, setHighlight] = useState('')
+  const [edges, setEdges] = useState({ top: false, bottom: false })
+  const scroll = useRef<HTMLDivElement>(null)
+  const rows = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const list = scroll.current!
+    const update = () => {
+      const top = list.scrollTop > 1
+      const bottom = list.scrollHeight - list.clientHeight - list.scrollTop > 1
+      setEdges(previous => previous.top === top && previous.bottom === bottom ? previous : { top, bottom })
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(list)
+    observer.observe(rows.current!)
+    list.addEventListener('scroll', update, { passive: true })
+    update()
+    return () => { observer.disconnect(); list.removeEventListener('scroll', update) }
+  }, [])
+  useEffect(() => {
+    if (!picked) return
+    const list = scroll.current!
+    const row = Array.from(rows.current!.children).find(node => (node as HTMLElement).dataset.line === picked.key)
+    if (!row) return
+    const viewport = list.getBoundingClientRect()
+    const bounds = row.getBoundingClientRect()
+    const delta = bounds.top < viewport.top ? bounds.top - viewport.top - 3
+      : bounds.bottom > viewport.bottom ? bounds.bottom - viewport.bottom + 3 : 0
+    if (delta) list.scrollBy({ top: delta, behavior: reduced ? 'instant' : 'smooth' })
+    setHighlight(picked.key)
+    const timer = setTimeout(() => setHighlight(''), 1000)
+    return () => clearTimeout(timer)
+  }, [picked, reduced])
   const byId = useMemo(() => new Map(choices.map(choice => [lineKey(choice), choice])), [choices])
   const byGroup = useMemo(() => groups.map(group => choices.filter(choice => choice.source === group)), [choices])
   function options(query: string): PickerOption[] {
@@ -48,16 +80,25 @@ export function OrderChecklist({ choices, items, add, change, remove, unavailabl
       const choice: Choice = { source: 'custom', id: key, name: id.slice(customPrefix.length), defaultPrice: 0 }
       add(choice)
       setEditKey(lineKey(choice))
+      setPicked({key: lineKey(choice)})
     } else {
       const choice = byId.get(id)
-      if (choice) add(choice)
+      if (choice) { add(choice); setPicked({key: lineKey(choice)}) }
     }
   }
   return <>
-    <h3>{copy.checklist}</h3>
-    <div className="order-items">
+    <header className="order-checklist-header">
+      <h3 id={showCompletion ? 'saved-checklist' : 'new-checklist'}>{copy.checklist}</h3>
+      <div className="order-choice-search">
+        <CatalogPicker label={copy.addPosition} placeholder={copy.addPosition} options={[]} prepareOptions={options}
+          value="" onSelect={pick} onBlur={() => {}} />
+      </div>
+    </header>
+    <div className="order-list-frame" data-overflow-top={edges.top} data-overflow-bottom={edges.bottom}>
+      <div className="order-items" ref={scroll} tabIndex={0} role="region" aria-labelledby={showCompletion ? 'saved-checklist' : 'new-checklist'}>
+      <div className="order-item-rows" ref={rows}>
       <AnimatePresence initial={false} mode="popLayout">
-        {items.map(line => <motion.div layout={!reduced} key={lineKey(line)}
+        {items.map(line => <motion.div layout={!reduced} key={lineKey(line)} data-line={lineKey(line)} data-highlight={highlight === lineKey(line)}
           initial={{ opacity: 0, x: reduced ? 0 : 16 }}
           animate={{ opacity: 1, x: 0, transition: { duration: reduced ? .01 : .5, ease: [.2,.8,.2,1] } }}
           exit={{ opacity: 0, scaleY: reduced ? 1 : .75, transition: { duration: reduced ? .01 : .18 } }}>
@@ -66,12 +107,9 @@ export function OrderChecklist({ choices, items, add, change, remove, unavailabl
         </motion.div>)}
       </AnimatePresence>
       {!items.length && <p className="order-muted">{loading ? copy.loading : copy.emptyChecklist}</p>}
+      </div>
+      </div>
     </div>
-    <div className="order-choice-search">
-      <CatalogPicker label={copy.addPosition} placeholder={copy.addPosition} options={[]} prepareOptions={options}
-        value="" onSelect={pick} onBlur={() => {}} />
-    </div>
-    {unavailable && <p className="order-error" role="alert">{copy.catalogError}</p>}
   </>
 }
 
@@ -93,7 +131,7 @@ function ChecklistLine({ line, change, remove, showErrors, showCompletion, autoE
   const priceButton = useRef<HTMLButtonElement>(null)
   const active = editing || autoEdit || invalid
   useEffect(() => {
-    if (editing || autoEdit) input.current?.focus()
+    if (editing || autoEdit) input.current?.focus({ preventScroll: true })
   }, [editing, autoEdit])
   function finish() {
     setEditing(false)
@@ -164,4 +202,20 @@ export function OrderAmount({ total }: { total: number | null }) {
     return () => controls.stop()
   }, [total, reduced])
   return <div className="order-amount"><small>{copy.total}</small><b>{total === null ? '—' : formatMoney(display)}</b></div>
+}
+
+export function OrderFooter({ items, total, feedback, actions, showCompletion = false }: {
+  items: readonly Line[]; total: number | null; feedback?: ReactNode; actions: ReactNode; showCompletion?: boolean
+}) {
+  const { count, positionLabel, services, products } = orderBreakdown(items)
+  const labels = ru.orderStage22
+  const amount = (value: number | null) => value === null ? '—' : formatMoney(value)
+  return <footer className="order-footer">
+    <div className="order-feedback" tabIndex={feedback ? 0 : undefined}>{feedback}</div>
+    <p className="order-breakdown">
+      {count ? `${count} ${positionLabel} · ${labels.services} ${amount(services)} · ${labels.products} ${amount(products)}` : labels.noPositions}
+      {showCompletion && <span>{labels.completion(items.filter(line => line.completed).length, count)}</span>}
+    </p>
+    <div className="order-totals"><OrderAmount total={total} /><div className="order-footer-actions">{actions}</div></div>
+  </footer>
 }

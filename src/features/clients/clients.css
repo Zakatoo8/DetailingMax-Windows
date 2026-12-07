@@ -26,3 +26,9 @@
 .client-owner{display:grid;grid-template-columns:minmax(0,1fr) auto;background:var(--s);border:1px solid var(--b);border-radius:16px;padding:13px 15px;margin-bottom:2px}
 .client-owner small{grid-column:1/-1;color:var(--muted-ink);font-size:11px}.client-owner span{color:var(--muted-ink);font-size:13px}
 @media(max-width:900px){.client-row{grid-template-columns:40px minmax(0,1fr) 110px}.client-row>b{display:none}.client-row-meta{font-size:12px}.clients-page .cars-header .cars-search{order:2;width:100%}}
+
+.modal.client-card-modal,.modal.vehicle-editor { height:min(660px,calc(100dvh - 60px));display:flex;flex-direction:column;overflow:hidden; }
+.client-card-modal > h2,.vehicle-editor > h2 { flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.client-card-modal > form,.vehicle-editor > form { display:flex;flex:1;min-height:0; }
+.client-card-modal .order-columns,.vehicle-editor .order-columns { grid-template-rows:minmax(0,1fr); }
+.client-card-modal .order-columns > div,.vehicle-editor .order-columns > div { min-height:0;max-height:none;overflow:auto;scrollbar-gutter:stable;padding:3px 6px 3px 3px; }

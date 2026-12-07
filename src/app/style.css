@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
-:root {
+:root, .theme-miniature[data-theme="light"] {
   --bg:#fff; --s:#f7f7f6; --s2:#eeeeec; --b:#e6e6e3; --t:#141414;
   --m:#7c7c77; --a:#a8875a; --ok:#5f8a6b; --wk:#b48a3c; --sh:0 30px 80px #00000029;
   --muted-ink:#646460; --accent-ink:#765735; --ok-ink:#355743; --warn-ink:#735018;
   --scroll-thumb:color-mix(in srgb,var(--m) 48%,transparent); --scroll-hover:color-mix(in srgb,var(--a) 75%,var(--m));
   --ease:cubic-bezier(.2,.8,.2,1); color-scheme:light;
 }
-:root[data-theme="dark"] {
+:root[data-theme="dark"], .theme-miniature[data-theme="dark"] {
   --bg:#000; --s:#0e0e0e; --s2:#181818; --b:#252525; --t:#efefed;
   --muted-ink:#a5a5a0; --accent-ink:#cdac7a; --ok-ink:#90bf9c; --warn-ink:#e2bc72;
   --m:#8c8c87; --a:#cdac7a; --ok:#80b08c; --wk:#d6ac5c; --sh:0 30px 80px #000c; color-scheme:dark;
@@ -193,3 +193,40 @@ html[data-reduced-motion="true"] :is(.btn,.seg button,.dock button,.car-card):ac
 @keyframes veil-out { to { opacity:0; } }
 @keyframes menu-in { from { opacity:0;transform:translateY(4px); } }
 @keyframes menu-out { to { opacity:0;transform:translateY(2px); } }
+
+.theme-choice { min-height:calc(100dvh - 36px);display:grid;align-content:center;justify-items:center;gap:20px;padding:24px;color:var(--t);background:var(--bg); }
+.theme-choice h1 { font-size:32px;font-weight:800; }
+.theme-choice-options { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:min(720px,100%); }
+.theme-choice-options > button { display:grid;gap:12px;padding:12px;text-align:left;background:var(--s);border:1px solid var(--b);border-radius:20px; }
+.theme-choice-options > button:is(:hover,:focus-visible) { border-color:var(--a); }
+.theme-choice-options strong { padding:0 6px 4px; }
+.theme-miniature { display:grid;align-content:space-between;gap:10px;aspect-ratio:16/9;padding:12px;color:var(--t);background:var(--bg);border:1px solid var(--b);border-radius:12px; }
+.theme-miniature-title { font-size:14px;font-weight:800; }
+.theme-miniature-cards { display:grid;grid-template-columns:repeat(3,1fr);gap:6px; }
+.theme-miniature-cards i { height:42px;border:1px solid var(--b);border-radius:12px;background:var(--s); }
+.theme-miniature-dock { justify-self:center;display:flex;gap:5px;border:1px solid var(--b);background:var(--s);border-radius:24px;padding:4px; }
+.theme-miniature-dock i { width:21px;height:7px;border-radius:20px;background:var(--s2); }
+.theme-miniature-dock i:nth-child(2) { background:var(--t); }
+.theme-choice-status { min-height:20px;color:var(--warn-ink); }
+
+[data-skeleton-visible="false"] { visibility:hidden; }
+.list-skeleton { display:flex;align-items:center;gap:12px; }
+.list-skeleton i { display:block;width:24%;height:8px;border-radius:20px;background:var(--s2);animation:list-skeleton-pulse 1.2s var(--ease) infinite alternate; }
+.list-skeleton i:first-child { width:42%; }
+.list-skeleton i:last-child { width:13%;margin-left:auto; }
+.list-skeleton.car-skeleton { flex-direction:column;align-items:flex-start;justify-content:center;padding:16px; }
+.list-skeleton.car-skeleton i:last-child { margin-left:0; }
+.cars-grid.list .list-skeleton { min-height:64px;flex-direction:row;align-items:center; }
+.list-skeleton.supplier-skeleton { margin-bottom:6px; }
+.list-skeleton.supplier-cart-skeleton,.list-skeleton.supplier-history { min-height:43px;padding:8px 10px;border-bottom:1px solid var(--b); }
+.list-skeleton.calendar-event { display:flex;min-height:44px;background:var(--s);border-left-color:var(--b);animation:none; }
+@keyframes list-skeleton-pulse { from { opacity:.45; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .list-skeleton i { animation:none; } }
+html[data-reduced-motion="true"] .list-skeleton i { animation:none; }
+
+.settings-body,.cars-scroll,.inventory-scroll { scrollbar-gutter:stable; }
+.list-feedback { height:20px;flex:none;overflow:auto; }
+@media (max-width:1100px) {
+  .settings-columns { grid-template-columns:190px minmax(0,1fr);gap:18px; }
+  .settings-tile > div:first-child { min-width:0;overflow-wrap:anywhere; }
+}

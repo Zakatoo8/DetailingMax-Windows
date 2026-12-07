@@ -2,7 +2,10 @@ use crate::{
     inventory::run,
     settings::{data_dir, with_db_mut},
 };
-use rusqlite::{backup::{Backup, StepResult}, Connection, OpenFlags};
+use rusqlite::{
+    backup::{Backup, StepResult},
+    Connection, OpenFlags,
+};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -31,7 +34,10 @@ pub(crate) fn before_migration(db: &Connection, data: &Path, version: u32) -> Re
     let folder = data.join("Backups");
     fs::create_dir_all(&folder)?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let name = format!("pre-migration-v{version}-{stamp:039}-{}", std::process::id());
+    let name = format!(
+        "pre-migration-v{version}-{stamp:039}-{}",
+        std::process::id()
+    );
     let partial = folder.join(format!("{name}.partial"));
     let result: Result<(), Error> = (|| {
         let mut copy = Connection::open(&partial)?;
@@ -66,17 +72,21 @@ pub(crate) fn before_migration(db: &Connection, data: &Path, version: u32) -> Re
 }
 
 pub(crate) fn rotate_migration_backups(data: &Path) -> std::io::Result<()> {
-    let mut files = fs::read_dir(data.join("Backups"))?.filter_map(Result::ok)
+    let mut files = fs::read_dir(data.join("Backups"))?
+        .filter_map(Result::ok)
         .filter_map(|file| {
             let name = file.file_name();
             let name = name.to_str()?;
-            let version_and_stamp = name.strip_prefix("pre-migration-v")?.strip_suffix(".sqlite3")?;
+            let version_and_stamp = name
+                .strip_prefix("pre-migration-v")?
+                .strip_suffix(".sqlite3")?;
             let (version, rest) = version_and_stamp.split_once('-')?;
             let (stamp, pid) = rest.split_once('-')?;
             version.parse::<u32>().ok()?;
             pid.parse::<u32>().ok()?;
             Some((stamp.parse::<u128>().ok()?, file.path()))
-        }).collect::<Vec<_>>();
+        })
+        .collect::<Vec<_>>();
     files.sort_unstable_by_key(|file| std::cmp::Reverse(file.0));
     for (_, path) in files.into_iter().skip(3) {
         fs::remove_file(path)?;

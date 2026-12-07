@@ -1,4 +1,13 @@
 export const ru = {
+  themeChoice: { title: 'Выберите тему', light: 'Светлая', dark: 'Тёмная', error: 'Не удалось сохранить тему. Попробуйте ещё раз.' },
+  orderStage22: {
+    loading: 'Загрузка…', noPositions: 'Нет позиций', services: 'услуги', products: 'товары',
+    exportPdf: 'Сохранить PDF', exportError: 'Не удалось сохранить PDF. Проверьте доступ к выбранной папке и данные заказа.',
+    pdfSavedOrder: 'В PDF попадёт сохранённая версия заказа',
+    pdfDate: 'Дата приёма', pdfName: 'Позиция', pdfQuantity: 'Количество', pdfPrice: 'Цена', pdfSum: 'Сумма',
+    historyLabels: { status: 'Изменён статус', price: 'Изменена позиция', identity: 'Изменены данные клиента или автомобиля' },
+    completion: (done: number, count: number) => `Выполнено ${done} из ${count}`,
+  },
   appClose: {
     closing: 'Закрываем DetailingMax', savingDraft: 'Сохраняем введённые данные и завершаем работу…',
     busy: 'Дождитесь сохранения и повторите закрытие.', error: 'Не удалось закрыть приложение. Попробуйте ещё раз.',

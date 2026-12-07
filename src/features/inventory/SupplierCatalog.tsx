@@ -1,3 +1,4 @@
+import { ListSkeleton } from '../../components/ui/ListSkeleton'
 import { invoke } from '../../lib/track'
 import { useIntroCascade } from '../../app/intro-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -155,8 +156,8 @@ export function SupplierCatalog({ items, query, onQuery, loading, cartOpen }: {
       {[...counts].map(([title, count]) => <button type="button" key={title} aria-pressed={active === title}
         onClick={() => choose(title)} title={title || undefined}>{title ? splitHeading(title).label : copy.unsectioned}<small>{count}</small></button>)}
     </nav>}
-    <div className="inventory-scroll supplier-list" ref={scroller} key={active ?? 'all'}>
-      {loading ? <div className="empty-state" aria-busy="true">{copy.loadingItems}</div>
+      <div className="inventory-scroll supplier-list" ref={scroller} key={active ?? 'all'} aria-busy={loading}>
+      {loading ? <ListSkeleton rowClassName="supplier-item supplier-skeleton" />
         : !rows.length ? <div className="empty-state">{query.trim() ? copy.noMatches : copy.empty}</div>
         : virtual ? <div style={{ position: 'relative', height: list.getTotalSize() }}>
           {list.getVirtualItems().map(row => <div key={row.key} data-index={row.index} ref={list.measureElement}

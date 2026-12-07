@@ -73,7 +73,7 @@ export function Settings({theme,onTheme,reduced,onReduced,target,onTargetHandled
     <div className="settings-columns"><nav aria-label="Разделы настроек">{Object.entries(sections).map(([key,label])=>
       <button key={key} aria-current={section===key?'page':undefined} onClick={()=>{setSection(key as Section);setError('')}}>{label}</button>)}</nav>
       <div className="settings-body" key={section}>
-        {error&&<p role="alert" className="order-error">{error}</p>}
+        <div className="list-feedback">{error&&<p role="alert" className="order-error">{error}</p>}</div>
         {section==='appearance'&&<>
           <div className="settings-tile"><strong>Тема</strong><Segmented options={themes} value={themes[themeValues.indexOf(theme)]} label="Тема приложения"
             onChange={value=>onTheme(themeValues[themes.indexOf(value as typeof themes[number])])}/></div>

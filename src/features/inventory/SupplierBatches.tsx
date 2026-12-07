@@ -1,3 +1,4 @@
+import { ListSkeleton } from '../../components/ui/ListSkeleton'
 import { Clipboard } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal, Segmented } from '../../components/ui'
@@ -135,8 +136,8 @@ export function SupplierBatches({ onClose, onChanged }: { onClose: () => void; o
       {historyOpen && <Dropdown label={batchesCopy.filter} value={filter} onChange={setFilter}
         options={[{ value: 'all', label: batchesCopy.all }, ...historyStatuses.map(value => ({ value, label: batchesCopy.status[value] }))]}/>}
     </div>
-    <div className="supplier-cart-scroll" key={String(historyOpen)}>
-      {!batches ? (error ? null : <p className="empty-state" role="status">{copy.loading}</p>) : historyOpen ? <>
+    <div className="supplier-cart-scroll" key={String(historyOpen)} aria-busy={!batches && !error}>
+      {!batches ? (error ? null : <ListSkeleton rowClassName={historyOpen ? "supplier-history" : "supplier-cart-skeleton"} />) : historyOpen ? <>
         {!historyVisible.length && !importedVisible.length && !unbatchedVisible.length && <p className="empty-state">{copy.noHistory}</p>}
         {historyVisible.map(batch => <details className="supplier-history" key={batch.id}>
           <summary><strong>№{batch.id}</strong><time>{date(batch.orderedAt ?? batch.createdAt)}</time>

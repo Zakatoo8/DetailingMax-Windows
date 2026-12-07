@@ -1,3 +1,4 @@
+import { ListSkeleton } from '../../components/ui/ListSkeleton'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { useIntroCascade } from '../../app/intro-motion'
@@ -96,11 +97,13 @@ export function Cars({ revision, newId, active }: { revision: number; newId: num
       <Segmented options={[ru.cards, ru.list]} value={view === 'cards' ? ru.cards : ru.list} onChange={changeView} label={copy.view} /></div>
     <input className="cars-search" aria-label={copy.search} placeholder={copy.search} value={query}
       onChange={event => { intro.stop(); setQuery(event.target.value); scrollPositions.current = { cards: 0, list: 0 }; scroller.current?.scrollTo(0, 0) }} />
-    {backup?.available === false && <p className="order-warning" role="status">{ru.backupPreferences.fallback}</p>}
-    {settingsError && <p className="order-error" role="alert">{copy.preferencesError}</p>}
-    <div className="cars-scroll" ref={scroller}>
+    <div className="list-feedback">
+      {backup?.available === false && <p className="order-warning" role="status">{ru.backupPreferences.fallback}</p>}
+      {settingsError && <p className="order-error" role="alert">{copy.preferencesError}</p>}
+    </div>
+    <div className="cars-scroll" ref={scroller} aria-busy={!error && (!entries || !preferencesReady)}>
       {error ? <div className="empty-state" role="alert">{error} <Button ghost onClick={() => refresh(n => n + 1)}>{ru.retry}</Button></div>
-        : !entries || !preferencesReady ? <div className="cars-grid" aria-busy="true">{Array.from({length:4}, (_,i) => <div key={i} className="car-skeleton" />)}</div>
+        : !entries || !preferencesReady ? <ListSkeleton className={`cars-grid ${view}`} rowClassName="car-skeleton" />
         : !visible.length ? <div className="empty-state">{query.trim() ? ru.newOrder.noResults : entries.length ? copy.noStatus : ru.carsScreen.firstOrder}</div>
         : virtual ? <div key={view} data-view-switch={viewChanged} className="cars-grid list virtual" style={{ height: rows.getTotalSize() }}>
           {rows.getVirtualItems().map(row => {

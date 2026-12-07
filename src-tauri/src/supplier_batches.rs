@@ -97,7 +97,11 @@ fn transition(db: &Connection, id: i64, next: &str) -> rusqlite::Result<Result<(
         return Ok(Err("У закупки уже есть платежи. Отмена недоступна.".into()));
     }
     if next == "ordered" {
-        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM supplier_batch_items WHERE batch_id=?1)",[id],|r|r.get::<_,bool>(0))? {
+        if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM supplier_batch_items WHERE batch_id=?1)",
+            [id],
+            |r| r.get::<_, bool>(0),
+        )? {
             return Ok(Err("В корзине пока нет товаров.".into()));
         }
         let stale:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM supplier_batch_items b LEFT JOIN order_items i ON i.id=b.source_id AND i.order_id=b.source_order_id
@@ -220,10 +224,20 @@ mod tests {
         crate::migrations::migrate(&mut db).unwrap();
         db.execute("INSERT INTO special_order_products(name,name_key,price,cost) VALUES('Плёнка','пленка',65000,49000)", []).unwrap();
         assert!(adjust_cart(&db, 1, 1).unwrap().is_ok());
-        db.execute("UPDATE special_order_products SET price=66000 WHERE id=1", []).unwrap();
+        db.execute(
+            "UPDATE special_order_products SET price=66000 WHERE id=1",
+            [],
+        )
+        .unwrap();
         assert!(adjust_cart(&db, 1, 1).unwrap().is_ok());
         assert!(adjust_cart(&db, 1, -3).unwrap().is_err());
-        let line: (i64, i64) = db.query_row("SELECT quantity,retail FROM supplier_batch_items", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        let line: (i64, i64) = db
+            .query_row(
+                "SELECT quantity,retail FROM supplier_batch_items",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
         assert_eq!(line, (2, 65000));
         assert!(transition(&db, 1, "ordered").unwrap().is_ok());
         assert!(adjust_cart(&db, 1, 1).unwrap().is_ok());
@@ -288,27 +302,49 @@ pub async fn supplier_cart_quantities(app: AppHandle) -> Result<Vec<(i64, i64)>,
 }
 
 #[tauri::command]
-pub async fn adjust_supplier_cart(app: AppHandle, product_id: i64, delta: i64) -> Result<i64, String> {
+pub async fn adjust_supplier_cart(
+    app: AppHandle,
+    product_id: i64,
+    delta: i64,
+) -> Result<i64, String> {
     run(app, move |db| adjust_cart(db, product_id, delta)).await?
 }
 
-fn adjust_cart(db: &Connection, product_id: i64, delta: i64) -> rusqlite::Result<Result<i64, String>> {
+fn adjust_cart(
+    db: &Connection,
+    product_id: i64,
+    delta: i64,
+) -> rusqlite::Result<Result<i64, String>> {
     if product_id < 1 || !matches!(delta, -10000..=-1 | 1) {
         return Ok(Err("Проверьте количество товара в корзине.".into()));
     }
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
-    tx.execute("INSERT OR IGNORE INTO supplier_batches(status) VALUES('draft')", [])?;
-    let id: i64 = tx.query_row("SELECT id FROM supplier_batches WHERE status='draft'", [], |r| r.get(0))?;
-    let old: i64 = tx.query_row(
-        "SELECT quantity FROM supplier_batch_items WHERE batch_id=?1 AND source_id=?2",
-        params![id,-product_id], |r| r.get(0)
-    ).optional()?.unwrap_or(0);
+    tx.execute(
+        "INSERT OR IGNORE INTO supplier_batches(status) VALUES('draft')",
+        [],
+    )?;
+    let id: i64 = tx.query_row(
+        "SELECT id FROM supplier_batches WHERE status='draft'",
+        [],
+        |r| r.get(0),
+    )?;
+    let old: i64 = tx
+        .query_row(
+            "SELECT quantity FROM supplier_batch_items WHERE batch_id=?1 AND source_id=?2",
+            params![id, -product_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(0);
     let quantity = old + delta;
     if !(0..=10000).contains(&quantity) {
         return Ok(Err("Проверьте количество товара в корзине.".into()));
     }
     if quantity == 0 {
-        tx.execute("DELETE FROM supplier_batch_items WHERE batch_id=?1 AND source_id=?2", params![id,-product_id])?;
+        tx.execute(
+            "DELETE FROM supplier_batch_items WHERE batch_id=?1 AND source_id=?2",
+            params![id, -product_id],
+        )?;
         tx.execute("DELETE FROM supplier_batches WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM supplier_batch_items WHERE batch_id=?1)",[id])?;
     } else {
         let changed = tx.execute(

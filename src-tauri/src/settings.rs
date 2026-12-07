@@ -1,5 +1,11 @@
 use rusqlite::{params, Connection, OptionalExtension};
-use std::{path::Path, sync::{Mutex, atomic::{AtomicBool, Ordering}}};
+use std::{
+    path::Path,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+};
 use tauri::{AppHandle, Manager};
 
 #[derive(Default)]

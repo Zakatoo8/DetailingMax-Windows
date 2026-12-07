@@ -3,8 +3,8 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use tauri::Manager;
 
-mod appointments;
 mod app_close;
+mod appointments;
 mod auto_backups;
 mod backup;
 mod customer_directory;
@@ -15,6 +15,7 @@ mod inventory;
 mod legacy_import;
 mod migrations;
 mod new_order;
+mod order_pdf;
 mod order_workspace;
 mod payments;
 mod preferences;
@@ -130,6 +131,7 @@ fn main() {
             new_order::store_order_draft,
             order_workspace::list_order_summaries,
             order_workspace::read_order_details,
+            order_pdf::save_order_pdf,
             order_workspace::update_order,
             payments::list_payments,
             payments::record_payment,

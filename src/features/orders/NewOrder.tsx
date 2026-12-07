@@ -15,7 +15,7 @@ import { formatMoneyNumber, parseMoney } from '../../lib/money'
 import { formatPlate, normalizePlate } from '../../lib/plate'
 import { editPhone, formatPhone, isValidPhone, normalizePhone, type PhoneEdit } from '../../lib/phone'
 import { CatalogPicker } from './CatalogPicker'
-import { OrderAmount, OrderChecklist } from './OrderChecklist'
+import { OrderChecklist, OrderFooter } from './OrderChecklist'
 import { catalogSelection, orderFields, orderTotal, type Choice, type Line, type OrderFields } from './order-draft'
 import { useCatalogOptions, useOrderChoices } from './use-order-catalog'
 
@@ -192,24 +192,19 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
       <form ref={form} className="new-order-form" onSubmit={event=>{track('create_order_submit');void submit(event)}} noValidate>
         <fieldset className="order-columns" disabled={isSubmitting || closing}>
           <div className="order-details">
-            <h3>{copy.customer}</h3>
+            <div className="order-customer-heading">
+              <h3>{copy.customer}</h3>
+              {client?.phone === phone && phone !== dismissedPhone && <Button ghost
+                className="order-customer-suggestion" title={copy.found(client.name)} onClick={() => {
+                  setValue('name', client.name, { shouldDirty: true, shouldValidate: true })
+                  setDismissedPhone(phone)
+                }}>{copy.useCustomer}</Button>}
+            </div>
             <Field label={copy.name} {...register('name')} autoComplete="off" maxLength={160} aria-invalid={!!errors.name} />
-            {errors.name && <p className="order-error">{errors.name}</p>}
-            {client?.phone === phone && phone !== dismissedPhone && <div className="order-customer-match">
-              <span>{copy.found(client.name)}</span>
-              <Button ghost onClick={() => {
-                setValue('name', client.name, { shouldDirty: true, shouldValidate: true })
-                setDismissedPhone(phone)
-              }}>{copy.useCustomer}</Button>
-            </div>}
             <Controller name="phone" control={control} render={({ field }) =>
               <PhoneField value={field.value} onChange={field.onChange} onBlur={field.onBlur} inputRef={field.ref} error={!!errors.phone} />} />
-            {errors.phone && <p className="order-error">{errors.phone}</p>}
-            {lookupError && <p className="order-error">{copy.lookupError}</p>}
-
             <h3 className="order-vehicle-heading">{copy.vehicle}</h3>
-            {(brands?.error || models?.error || generations?.error) && <p className="order-error" role="alert">{copy.vehicleError}</p>}
-            {!!prefill?.vehicles.length&&<div className="field"><span>Автомобиль клиента</span>
+            {!!prefill?.vehicles.length&&<div className="field order-client-vehicle"><span>Автомобиль клиента</span>
               <Dropdown label="Автомобиль клиента" value={prefill.vehicles.find(vehicle=>vehicle.plate===normalizePlate(draft.plate??''))?.id??''}
                 options={[{value:'',label:'Выберите госномер'},...prefill.vehicles.map(vehicle=>({value:vehicle.id,label:formatPlate(vehicle.plate)}))]}
                 onChange={value=>{
@@ -231,28 +226,30 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
                 <Controller key={field} name={field} control={control} render={({ field: controlField }) =>
                   <CatalogPicker label={label} options={state?.options ?? []} value={controlField.value}
                     onSelect={id => select(field, id)} onBlur={controlField.onBlur} disabled={disabled}
-                    error={errors[field]} />} />)}
+                    error={errors[field]} hideErrorText />} />)}
               <div>
                 <Controller name="plate" control={control} render={({ field }) =>
                   <Field label={copy.plate} {...field} autoComplete="off" aria-invalid={!!errors.plate}
                     onChange={event => field.onChange(formatPlate(event.target.value))} />} />
-                {errors.plate && <p className="order-error">{errors.plate}</p>}
               </div>
             </div>
           </div>
           <div className="order-checklist">
-            <OrderChecklist choices={choices} items={items} add={add} loading={loadingChoices} unavailable={catalogError} showErrors={attempted}
+            <OrderChecklist choices={choices} items={items} add={add} loading={loadingChoices} showErrors={attempted}
               change={line => setItems(previous => previous.map(item => sameChoice(line, item) ? line : item))}
               remove={line => setItems(previous => previous.filter(item => !sameChoice(line, item)))} />
-            {!loadingChoices && !catalogError && !choices.some(choice => choice.source === 'service') &&
-              <div className="order-muted">{copy.configureServices} <Button ghost onClick={() => void requestClose(false, onServices)}>{copy.openServices}</Button></div>}
-            {summary.length>0 && <p className="order-error order-summary" role="alert">{summary.join(' ')}</p>}
-            {saveError && <p className="order-error" role="alert">{saveError}</p>}
-            {draftError && <p className="order-error" role="alert">{copy.draftSave}</p>}
-            <div className="order-totals">
-              <OrderAmount total={total} />
+            <OrderFooter items={items} total={total} feedback={<>
+              {lookupError && <p className="order-error" role="alert">{copy.lookupError}</p>}
+              {(brands?.error || models?.error || generations?.error) && <p className="order-error" role="alert">{copy.vehicleError}</p>}
+              {catalogError && <p className="order-error" role="alert">{copy.catalogError}</p>}
+              {summary.length > 0 && <p className="order-error" role="alert">{summary.join(' ')}</p>}
+              {saveError && <p className="order-error" role="alert">{saveError}</p>}
+              {draftError && <p className="order-error" role="alert">{copy.draftSave}</p>}
+            </>} actions={<>
+              {!loadingChoices && !catalogError && !choices.some(choice => choice.source === 'service') &&
+                <Button ghost onClick={() => void requestClose(false, onServices)}>{copy.openServices}</Button>}
               <Button type="submit" disabled={isSubmitting || closing}>{isSubmitting ? copy.saving : copy.create}</Button>
-            </div>
+            </>} />
           </div>
         </fieldset>
       </form>

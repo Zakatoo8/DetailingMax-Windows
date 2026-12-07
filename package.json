@@ -1,6 +1,6 @@
 {
   "name": "detailingmax",
-  "version": "0.2.3",
+  "version": "0.2.7",
   "description": "Здесь есть всё, чтобы нейросеть собрала приложение точь в точь как в прототипе.",
   "main": "index.js",
   "scripts": {
@@ -25,6 +25,7 @@
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "cmdk": "^1.1.1",
+    "jspdf": "4.2.1",
     "lucide-react": "^1.81.0",
     "motion": "^14.14.0",
     "react": "^18.3.1",

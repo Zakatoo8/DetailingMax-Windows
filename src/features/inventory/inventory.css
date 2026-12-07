@@ -160,3 +160,10 @@
   .supplier-cart-actions {grid-template-columns:1fr 1fr}
   .supplier-cart-actions .supplier-cart-feedback {grid-column:1/-1}
 }
+
+.modal.stock-editor-modal { height:min(620px,calc(100dvh - 60px));display:flex;flex-direction:column;overflow:hidden; }
+.stock-editor-modal > h2 { flex:none; }
+.stock-editor-modal > .inventory-form { display:flex;flex-direction:column;flex:1;min-height:0;gap:6px; }
+.stock-editor-fields { display:grid;align-content:start;gap:8px;flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:3px; }
+.stock-editor-feedback { height:32px;overflow:auto;flex:none; }
+.stock-editor-modal button[type=submit] { align-self:flex-end;flex:none; }

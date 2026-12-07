@@ -53,8 +53,9 @@ export function StockEditor(props: Props) {
     finally { setBusy(false) }
   }
   return <Modal open title={props.item ? (isStock ? 'Редактировать товар' : 'Редактировать услугу') : (isStock ? 'Добавить товар' : 'Добавить услугу')}
-    className="inventory-modal" onChange={open=>{if(!open&&!busy)props.onClose()}}>
+    className="inventory-modal stock-editor-modal" onChange={open=>{if(!open&&!busy)props.onClose()}}>
     <form ref={formRef} className="inventory-form" onSubmit={submit} onInput={()=>setDirty(true)}>
+      <div className="stock-editor-fields">
       <Field label="Название" name="name" required defaultValue={props.item?.name} />
       <Field label="Категория" name="category" defaultValue={props.item?.category} />
       <Field label={isStock ? 'Цена продажи, ₽' : 'Цена по умолчанию, ₽'} name="price" inputMode="decimal" onChange={event => groupPriceInput(event.currentTarget)} required
@@ -65,8 +66,11 @@ export function StockEditor(props: Props) {
         <Field label="Порог «Мало»" name="low" type="number" required min="0" step="1" defaultValue={stock?.lowStockThreshold ?? props.defaultThreshold} />
         <label className="field"><span>Примечание</span><textarea name="note" defaultValue={stock?.note} /></label>
       </> : null}
-      {error && <p role="alert" className="order-error">{error}</p>}
-      {draft.notice}
+      </div>
+      <div className="stock-editor-feedback">
+        {error && <p role="alert" className="order-error">{error}</p>}
+        {draft.notice}
+      </div>
       <Button type="submit" disabled={busy}>Сохранить</Button>
     </form>
   </Modal>

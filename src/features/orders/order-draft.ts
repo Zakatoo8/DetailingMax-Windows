@@ -44,3 +44,16 @@ export function orderTotal(items: readonly Line[]): number | null {
   }
   return total
 }
+
+const positionPlural = new Intl.PluralRules('ru')
+
+export function orderBreakdown(items: readonly Line[]) {
+  const count = items.length
+  const form = positionPlural.select(count)
+  return {
+    count,
+    positionLabel: form === 'one' ? 'позиция' : form === 'few' ? 'позиции' : 'позиций',
+    services: orderTotal(items.filter(line => line.source === 'service' || line.source === 'custom')),
+    products: orderTotal(items.filter(line => line.source === 'stock' || line.source === 'special')),
+  }
+}

@@ -1,3 +1,4 @@
+import { ListSkeleton } from '../../components/ui/ListSkeleton'
 import { SupplierBatches } from './SupplierBatches'
 import { useIntroCascade } from '../../app/intro-motion'
 import { ShoppingBasket } from 'lucide-react'
@@ -152,9 +153,9 @@ export function Inventory({target}:{target?:SearchHit} = {}) {
       <Dropdown label="Категория" value={category} onChange={value=>{intro.stop();setCategory(value);scroller.current?.scrollTo(0,0)}}
         options={[{value:'',label:'Все категории'},...categories.map(value=>({value,label:value}))]}/>
     </div>}
-    {error&&<p role="alert" className="order-error">{error}</p>}
-    {stockTab?<div className="inventory-scroll" ref={scroller}>
-      {loading?<div className="empty-state" aria-busy="true">Загрузка товаров…</div>
+    <div className="list-feedback">{error&&<p role="alert" className="order-error">{error}</p>}</div>
+    {stockTab?<div className="inventory-scroll" ref={scroller} aria-busy={loading}>
+      {loading?<ListSkeleton rowClassName="inventory-row" />
         :!data.length?<div className="empty-state">{query?'Ничего не найдено':'Товаров пока нет.'}</div>
         :virtual?<div style={{height:rows.getTotalSize(),position:'relative'}}>{rows.getVirtualItems().map(row=>
           <div key={data[row.index].id} data-index={row.index} ref={rows.measureElement} className="inventory-virtual-row"

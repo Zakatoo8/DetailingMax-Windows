@@ -1,6 +1,6 @@
 [package]
 name = "detailingmax"
-version = "0.2.3"
+version = "0.2.7"
 edition = "2021"
 
 [build-dependencies]
@@ -20,10 +20,9 @@ regex = "1"
 zip = { version = "9.8", default-features = false, features = ["deflate"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
+tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
 windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
 
-[dev-dependencies]
-tempfile = "3"

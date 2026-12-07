@@ -124,23 +124,51 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("detailingmax.sqlite3");
         let mut db = Connection::open(&file).unwrap();
-        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").unwrap();
+        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")
+            .unwrap();
         migrate_to(&mut db, 13).unwrap();
-        db.execute("INSERT INTO settings VALUES ('migration_probe', 'бережём')", []).unwrap();
+        db.execute(
+            "INSERT INTO settings VALUES ('migration_probe', 'бережём')",
+            [],
+        )
+        .unwrap();
 
         let backups = directory.path().join("Backups");
         std::fs::write(&backups, b"blocked").unwrap();
         assert!(crate::settings::open(directory.path()).is_err());
-        assert_eq!(db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0)).unwrap(), 13);
+        assert_eq!(
+            db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
+                .unwrap(),
+            13
+        );
         std::fs::remove_file(&backups).unwrap();
 
         let updated = crate::settings::open(directory.path()).unwrap();
-        assert_eq!(updated.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0)).unwrap(), LATEST);
+        assert_eq!(
+            updated
+                .pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
+                .unwrap(),
+            LATEST
+        );
         let copies: Vec<_> = std::fs::read_dir(backups).unwrap().collect();
         assert_eq!(copies.len(), 1);
         let saved = Connection::open(copies.into_iter().next().unwrap().unwrap().path()).unwrap();
-        assert_eq!(saved.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0)).unwrap(), 13);
-        assert_eq!(saved.query_row("SELECT value FROM settings WHERE key='migration_probe'", [], |row| row.get::<_, String>(0)).unwrap(), "бережём");
+        assert_eq!(
+            saved
+                .pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
+                .unwrap(),
+            13
+        );
+        assert_eq!(
+            saved
+                .query_row(
+                    "SELECT value FROM settings WHERE key='migration_probe'",
+                    [],
+                    |row| row.get::<_, String>(0)
+                )
+                .unwrap(),
+            "бережём"
+        );
     }
 
     #[test]

@@ -13,7 +13,8 @@ import '@fontsource/manrope/700.css'
 import '@fontsource/manrope/800.css'
 import { Badge, Button, Card, Dock, Field, Modal, Plate, Segmented, Toast, type Tab } from '../components/ui'
 import { ru } from '../i18n/ru'
-import { resolveTheme } from '../lib/theme'
+import { resolveTheme, type Theme } from '../lib/theme'
+import { ThemeChoice } from '../features/welcome/ThemeChoice'
 import { getSetting, setSetting } from '../db/settings'
 import type { ThemePreference } from '../features/settings/Settings'
 import { Workspace } from './Workspace'
@@ -24,25 +25,12 @@ import './style.css'
 const system = matchMedia('(prefers-color-scheme: dark)')
 const windowApi = isTauri() ? getCurrentWindow() : null
 
-function App() {
-  const [preference, setPreference] = useState<ThemePreference>(() => {
-    const saved = localStorage.getItem('theme')
-    return saved === 'light' || saved === 'dark' ? saved : 'system'
-  })
-  const [reduced, setReduced] = useState(() => localStorage.getItem('reduced_motion') === '1')
-  useEffect(() => {
-    if (!isTauri()) return
-    let live = true
-    Promise.all([getSetting('theme'), getSetting('reduced_motion')]).then(([theme, motion]) => {
-      if (!live) return
-      if (theme === 'light' || theme === 'dark' || theme === 'system') setPreference(theme)
-      setReduced(motion === '1')
-      localStorage.setItem('reduced_motion', motion === '1' ? '1' : '0')
-    }, console.error)
-    return () => { live = false }
-  }, [])
+function App({ initialTheme, initialReduced }: { initialTheme: ThemePreference | null; initialReduced: boolean }) {
+  const [preference, setPreference] = useState(initialTheme)
+  const [preview, setPreview] = useState<Theme>()
+  const [reduced, setReduced] = useState(initialReduced)
   const [systemDark, setSystemDark] = useState(system.matches)
-  const theme = resolveTheme(preference, systemDark)
+  const theme = preview ?? resolveTheme(preference, systemDark)
   useEffect(() => {
     const update = (event: MediaQueryListEvent) => setSystemDark(event.matches)
     system.addEventListener('change', update)
@@ -61,6 +49,12 @@ function App() {
     if (isTauri()) void setSetting('reduced_motion', next ? '1' : '0').catch(console.error)
   }
   function toggle() { changeTheme(theme === 'dark' ? 'light' : 'dark') }
+  async function chooseTheme(next: Theme) {
+    if (isTauri()) await setSetting('theme', next)
+    localStorage.setItem('theme', next)
+    setPreference(next)
+    setPreview(undefined)
+  }
   return <AppMotionPreference.Provider value={reduced}><MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
     <header className="titlebar">
       <span data-tauri-drag-region>DetailingMax</span>
@@ -70,7 +64,9 @@ function App() {
         <button aria-label={ru.close} onClick={() => void windowApi.close()}><X size={14} /></button>
       </>}
     </header>
-    {import.meta.env.DEV && location.pathname === '/dev' ? <Gallery /> : <Workspace theme={preference} onTheme={changeTheme} reduced={reduced}
+    {import.meta.env.DEV && location.pathname === '/dev' ? <Gallery /> : preference === null
+      ? <ThemeChoice onChoose={chooseTheme} onPreview={setPreview} />
+      : <Workspace theme={preference} onTheme={changeTheme} reduced={reduced}
       onReduced={changeReduced} onToggleTheme={toggle} />}
     <AppClose />
   </MotionConfig></AppMotionPreference.Provider>
@@ -122,4 +118,23 @@ if (windowApi && import.meta.env.PROD) {
 
 installFormFeedback()
 observeRuntimeFailures()
-createRoot(document.getElementById('root')!).render(<ErrorBoundary><App /></ErrorBoundary>)
+function readTheme(value: string | null): ThemePreference | null {
+  return value === 'light' || value === 'dark' || value === 'system' ? value : null
+}
+
+async function start() {
+  let theme = readTheme(localStorage.getItem('theme'))
+  let reduced = localStorage.getItem('reduced_motion') === '1'
+  document.documentElement.dataset.theme = resolveTheme(theme, system.matches)
+  if (isTauri()) {
+    const [savedTheme, savedMotion] = await Promise.allSettled([getSetting('theme'), getSetting('reduced_motion')])
+    if (savedTheme.status === 'fulfilled') theme = readTheme(savedTheme.value) ?? theme
+    if (savedMotion.status === 'fulfilled' && savedMotion.value !== null) reduced = savedMotion.value === '1'
+    if (theme !== null) localStorage.setItem('theme', theme)
+    localStorage.setItem('reduced_motion', reduced ? '1' : '0')
+  }
+  document.documentElement.dataset.theme = resolveTheme(theme, system.matches)
+  document.documentElement.dataset.reducedMotion = String(reduced)
+  createRoot(document.getElementById('root')!).render(<ErrorBoundary><App initialTheme={theme} initialReduced={reduced} /></ErrorBoundary>)
+}
+void start()

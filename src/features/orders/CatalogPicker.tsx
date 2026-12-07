@@ -12,7 +12,7 @@ export interface PickerOption {
   tone?: 'stock' | 'special'
 }
 
-export function CatalogPicker({ label, options, value, onSelect, onBlur, disabled, error, autoOpen = false, prepareOptions, placeholder }: {
+export function CatalogPicker({ label, options, value, onSelect, onBlur, disabled, error, hideErrorText = false, autoOpen = false, prepareOptions, placeholder }: {
   label: string
   options: readonly PickerOption[]
   value: string
@@ -21,6 +21,7 @@ export function CatalogPicker({ label, options, value, onSelect, onBlur, disable
   disabled?: boolean
   autoOpen?: boolean
   error?: string
+  hideErrorText?: boolean
   placeholder?: string
   prepareOptions?: (query: string) => PickerOption[]
 }) {
@@ -113,7 +114,7 @@ export function CatalogPicker({ label, options, value, onSelect, onBlur, disable
         onChange={event => { setQuery(event.target.value); setActive(0); setOpen(true); scroller.current?.scrollTo(0, 0) }}
         onKeyDown={key} onBlur={() => { setOpen(false); setQuery(''); onBlur() }} />
     </label>
-    {error && <p className="order-error">{error}</p>}
+    {error && !hideErrorText && <p className="order-error">{error}</p>}
     {open && !disabled && <div id={id} role="listbox" className="order-options" ref={scroller}>
       {filtered.length > 50 ? <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
         {virtual.getVirtualItems().map(row => option(filtered[row.index], row.index, row.start))}

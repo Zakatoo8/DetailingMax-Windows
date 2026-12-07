@@ -1,6 +1,6 @@
 {
   "productName": "DetailingMax",
-  "version": "0.2.3",
+  "version": "0.2.7",
   "identifier": "com.detailingmax.studio",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -20,8 +20,8 @@
         "devtools": false,
         "width": 1280,
         "height": 720,
-        "minWidth": 1100,
-        "minHeight": 680,
+        "minWidth": 1024,
+        "minHeight": 640,
         "decorations": false
       }
     ]
