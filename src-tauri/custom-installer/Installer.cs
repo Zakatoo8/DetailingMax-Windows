@@ -230,6 +230,7 @@ internal sealed class InstallerWindow : Form
     {
         if (busy) return;
         bool updating = File.Exists(Path.Combine(destination, "detailingmax.exe"));
+        bool canChooseFolder = secondary.Visible;
         busy = true;
         primary.Enabled = secondary.Enabled = close.Enabled = false;
         pathCard.Visible = false;
@@ -284,7 +285,16 @@ internal sealed class InstallerWindow : Form
             secondary.Text = "Закрыть";
             secondary.Visible = true;
         }
-        catch (OperationCanceledException) { ShowError("Обновление отменено."); }
+        catch (OperationCanceledException)
+        {
+            step.Text = "ОБНОВЛЕНИЕ ОТМЕНЕНО";
+            heading.Text = "Обновить DetailingMax";
+            description.Text = "Можно запустить обновление снова, когда будете готовы.";
+            primary.Text = "Обновить";
+            secondary.Text = "Выбрать папку";
+            secondary.Visible = canChooseFolder;
+            pathCard.Visible = true;
+        }
         catch (Exception error) { ShowError(error.Message); }
         finally
         {
