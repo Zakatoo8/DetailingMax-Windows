@@ -55,12 +55,16 @@ internal static class Program
 
 internal sealed class InstallerWindow : Form
 {
-    private static readonly Color Paper = Color.FromArgb(247, 247, 246);
+    private static readonly Color Paper = Color.White;
+    private static readonly Color Surface = Color.FromArgb(247, 247, 246);
     private static readonly Color Ink = Color.FromArgb(20, 20, 20);
-    private static readonly Color Muted = Color.FromArgb(100, 100, 96);
+    private static readonly Color Muted = Color.FromArgb(103, 103, 98);
     private readonly Label step, heading, description, pathLabel;
+    private readonly Panel pathCard;
     private readonly Button primary, secondary, close;
     private readonly ProgressStrip progress;
+    private readonly Bitmap logo;
+    private readonly ToolTip pathHint = new ToolTip();
     private string destination;
     private bool busy, installed;
     private bool restartAfterInstall;
@@ -71,35 +75,50 @@ internal sealed class InstallerWindow : Form
         Text = "DetailingMax";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(760, 400);
         AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = new SizeF(96, 96);
+        ClientSize = new Size(784, 420);
         FormBorderStyle = FormBorderStyle.None;
         BackColor = Paper;
         Font = new Font("Segoe UI", 10);
         var installedPath = previewFresh ? null : ReadInstalledPath();
         destination = installedPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DetailingMax");
 
-        var sidebar = new Panel { Bounds = new Rectangle(0, 0, 220, 400), BackColor = Ink, TabStop = false };
+        var sidebar = new Panel { Bounds = new Rectangle(0, 0, 248, 420), BackColor = Ink, TabStop = false };
         Controls.Add(sidebar);
-        sidebar.Controls.Add(LabelAt("D", 27, 64, 165, 82, 48, Color.FromArgb(205, 172, 122), true));
-        sidebar.Controls.Add(LabelAt("DetailingMax", 29, 153, 185, 34, 18, Paper, true));
-        sidebar.Controls.Add(LabelAt("ДЕТЕЙЛИНГ-СТУДИЯ", 30, 196, 180, 28, 9, Color.FromArgb(205, 172, 122), true));
+        using (var stream = typeof(InstallerWindow).Assembly.GetManifestResourceStream("DetailingMax.Logo"))
+        using (var image = Image.FromStream(stream))
+            logo = new Bitmap(image);
+        var mark = new PictureBox { Bounds = new Rectangle(49, 95, 150, 150), Image = logo, SizeMode = PictureBoxSizeMode.Zoom };
+        var brand = LabelAt("DetailingMax", 12, 258, 224, 38, 21, Paper, true);
+        brand.TextAlign = ContentAlignment.MiddleCenter;
+        sidebar.Controls.AddRange(new Control[] { mark, brand });
+        mark.MouseDown += DragWindow;
+        brand.MouseDown += DragWindow;
 
-        close = ButtonAt("×", 710, 13, 34, 30, Paper, Ink);
+        close = ButtonAt("×", 733, 14, 36, 36, Surface, Ink);
         close.AccessibleName = "Закрыть";
         close.Click += delegate { Close(); };
-        step = LabelAt("УСТАНОВКА  /  01", 254, 48, 410, 25, 10, Color.FromArgb(118, 87, 53), true);
-        heading = LabelAt("Установить DetailingMax", 251, 81, 474, 52, 25, Ink, true);
-        description = LabelAt("Заказы, клиенты, календарь и склад.\nВсё хранится на этом компьютере.", 254, 146, 457, 65, 12, Muted, false);
-        pathLabel = LabelAt("Папка установки"+Environment.NewLine+destination, 254, 215, 455, 62, 10, Muted, false);
-        pathLabel.AutoEllipsis = true;
 #if COMPACT_INSTALLER
-        description.Text = "Если WebView2 ещё не установлен, мастер скачает его.\nДля этого понадобится интернет.";
+        const string variant = "КОМПАКТНЫЙ УСТАНОВЩИК";
+        const string intro = "Если WebView2 ещё не установлен, мастер скачает его.\nДля этого понадобится интернет.";
+#else
+        const string variant = "АВТОНОМНЫЙ УСТАНОВЩИК";
+        const string intro = "Заказы, клиенты, календарь и склад.\nВсё хранится на этом компьютере.";
 #endif
-        progress = new ProgressStrip { Bounds = new Rectangle(254, 231, 454, 8), Visible = false };
-        secondary = ButtonAt("Выбрать папку", 254, 312, 144, 45, Color.FromArgb(236, 236, 232), Ink);
-        primary = ButtonAt("Установить", 542, 312, 166, 45, Ink, Paper);
-        Controls.AddRange(new Control[] { step, heading, description, pathLabel, progress, secondary, primary, close });
+        step = LabelAt(variant, 280, 62, 448, 22, 9, Color.FromArgb(118, 87, 53), true);
+        heading = LabelAt("Установить DetailingMax", 278, 90, 474, 51, 25, Ink, true);
+        description = LabelAt(intro, 280, 150, 472, 81, 11, Muted, false);
+        pathCard = new Panel { Bounds = new Rectangle(280, 235, 472, 66), BackColor = Surface };
+        pathCard.Controls.Add(LabelAt("Папка установки", 13, 9, 444, 20, 9, Muted, true));
+        pathLabel = LabelAt("", 13, 33, 444, 21, 10, Ink, false);
+        pathLabel.AutoEllipsis = true;
+        pathCard.Controls.Add(pathLabel);
+        ShowDestination();
+        progress = new ProgressStrip { Bounds = new Rectangle(280, 258, 472, 8), Visible = false };
+        secondary = ButtonAt("Выбрать папку", 280, 342, 156, 46, Surface, Ink);
+        primary = ButtonAt("Установить", 580, 342, 172, 46, Ink, Paper);
+        Controls.AddRange(new Control[] { step, heading, description, pathCard, progress, secondary, primary, close });
         primary.Click += async delegate
         {
             if (installed)
@@ -120,7 +139,7 @@ internal sealed class InstallerWindow : Form
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
                     destination = Path.Combine(dialog.SelectedPath, "DetailingMax");
-                    pathLabel.Text = "Папка установки"+Environment.NewLine+destination;
+                    ShowDestination();
                 }
             }
         };
@@ -143,7 +162,7 @@ internal sealed class InstallerWindow : Form
     private void ApplyCorners()
     {
         if (ClientSize.Width < 2 || ClientSize.Height < 2) return;
-        var diameter = Math.Min(Math.Min(ClientSize.Width, ClientSize.Height), ClientSize.Width * 36f / 760f);
+        var diameter = Math.Min(Math.Min(ClientSize.Width, ClientSize.Height), ClientSize.Width * 48f / 784f);
         var right = ClientSize.Width - diameter;
         var bottom = ClientSize.Height - diameter;
         using (var path = new GraphicsPath())
@@ -156,6 +175,22 @@ internal sealed class InstallerWindow : Form
             var previous = Region;
             Region = new Region(path);
             if (previous != null) previous.Dispose();
+        }
+    }
+
+    private void ShowDestination()
+    {
+        pathLabel.Text = destination;
+        pathHint.SetToolTip(pathLabel, destination);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            pathHint.Dispose();
+            if (logo != null) logo.Dispose();
         }
     }
 
@@ -178,7 +213,8 @@ internal sealed class InstallerWindow : Form
     private static Button ButtonAt(string value, int x, int y, int w, int h, Color background, Color foreground)
     {
         return new PaintedButton { Text = value, Bounds = new Rectangle(x,y,w,h), BackColor = background,
-            ForeColor = foreground, Cursor = Cursors.Hand, FlatStyle = FlatStyle.Flat };
+            ForeColor = foreground, Cursor = Cursors.Hand, FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 10, FontStyle.Bold) };
     }
 
     private static string ReadInstalledPath()
@@ -196,7 +232,7 @@ internal sealed class InstallerWindow : Form
         bool updating = File.Exists(Path.Combine(destination, "detailingmax.exe"));
         busy = true;
         primary.Enabled = secondary.Enabled = close.Enabled = false;
-        pathLabel.Visible = false;
+        pathCard.Visible = false;
         progress.Visible = true;
         try
         {
@@ -208,7 +244,7 @@ internal sealed class InstallerWindow : Form
                 Version.TryParse(FileVersionInfo.GetVersionInfo(target).ProductVersion, out version);
                 bool canRequestClose = version != null && version >= new Version(0, 2, 1);
                 bool autoSaves = version != null && version >= new Version(0, 2, 2);
-                step.Text = "УСТАНОВКА  /  ПРОВЕРКА";
+                step.Text = "ПОДГОТОВКА К ОБНОВЛЕНИЮ";
                 heading.Text = "Закрываем DetailingMax";
                 description.Text = autoSaves
                     ? "DetailingMax сохраняет введённые данные и закроется автоматически."
@@ -229,7 +265,7 @@ internal sealed class InstallerWindow : Form
                     secondary.Visible = secondary.Enabled = false;
                 }
             }
-            step.Text = "УСТАНОВКА  /  02";
+            step.Text = "УСТАНОВКА";
             heading.Text = "Устанавливаем";
 #if COMPACT_INSTALLER
             description.Text = "Устанавливаем приложение. При необходимости скачиваем WebView2 с сайта Microsoft.";
@@ -241,7 +277,7 @@ internal sealed class InstallerWindow : Form
             if (!File.Exists(Path.Combine(destination, "detailingmax.exe")))
                 throw new IOException("Программа не найдена после установки.");
             installed = true;
-            step.Text = "УСТАНОВКА  /  03";
+            step.Text = "УСТАНОВКА ЗАВЕРШЕНА";
             heading.Text = "DetailingMax готов";
             description.Text = "Можно открыть приложение сейчас.\nЯрлык также доступен в меню «Пуск».";
             primary.Text = "Открыть";
@@ -298,9 +334,9 @@ internal sealed class InstallerWindow : Form
     {
         heading.Text = "Не удалось завершить";
         description.Text = message;
-        step.Text = "УСТАНОВКА  /  ПРОВЕРКА";
+        step.Text = "ОШИБКА УСТАНОВКИ";
         primary.Text = installed ? "Открыть" : "Повторить";
-        pathLabel.Visible = !installed;
+        pathCard.Visible = !installed;
     }
 
     private static void RunPayload(string destination)
@@ -373,7 +409,7 @@ internal sealed class PaintedButton : Button
         canvas.Clear(Parent.BackColor);
         var w = Width - 1;
         var h = Height - 1;
-        const int d = 18;
+        var d = Math.Min(Height - 2, Height * 24f / 46f);
         using (var outline = new GraphicsPath())
         {
             outline.AddArc(0,0,d,d,180,90);
@@ -381,7 +417,10 @@ internal sealed class PaintedButton : Button
             outline.AddArc(w-d,h-d,d,d,0,90);
             outline.AddArc(0,h-d,d,d,90,90);
             outline.CloseFigure();
-            using (var brush = new SolidBrush(!Enabled ? Color.FromArgb(227,227,223) : hover && BackColor.GetBrightness()<.4f ? Color.FromArgb(52,47,40) : BackColor))
+            var fill = BackColor;
+            if (!Enabled) fill = Color.FromArgb(238, 238, 236);
+            else if (hover) fill = BackColor.GetBrightness() < .4f ? Color.FromArgb(52,47,40) : Color.FromArgb(238,238,236);
+            using (var brush = new SolidBrush(fill))
                 canvas.FillPath(brush,outline);
             if (Focused && ShowFocusCues)
                 using (var pen = new Pen(Color.FromArgb(168,135,90), 1.5f)) canvas.DrawPath(pen,outline);

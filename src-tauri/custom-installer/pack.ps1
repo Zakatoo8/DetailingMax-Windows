@@ -6,7 +6,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $source = (Resolve-Path 'src-tauri\custom-installer\Installer.cs').Path
-$icon = (Resolve-Path 'src-tauri\icons\icon.ico').Path
+$icon = (Resolve-Path 'src-tauri\custom-installer\logo.ico').Path
+$logo = (Resolve-Path 'src-tauri\custom-installer\logo.png').Path
 $version = (Get-Content 'src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
 if ([string]::IsNullOrWhiteSpace($Payload)) {
     $Payload = "src-tauri\target\release\bundle\nsis\DetailingMax_${version}_x64-setup.exe"
@@ -30,7 +31,7 @@ $packed = Join-Path $working 'DetailingMax.exe'
 try {
     $defines = @()
     if ($Compact) { $defines += "/define:COMPACT_INSTALLER" }
-    & $compiler @defines /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$icon" "/out:$launcher" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $source
+    & $compiler @defines /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$icon" "/resource:$logo,DetailingMax.Logo" "/out:$launcher" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $source
     if ($LASTEXITCODE -ne 0) { throw "Launcher compilation failed: $LASTEXITCODE" }
     $digest = (Get-FileHash -LiteralPath $payloadPath).Hash
     $output = [IO.File]::Create($packed)
