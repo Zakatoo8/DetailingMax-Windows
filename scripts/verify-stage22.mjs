@@ -224,6 +224,8 @@ export async function verifyStage22({ cdp, evaluate, invoke, until, output }) {
   await evaluate("document.querySelectorAll('.order-note:has(.order-note-compact)').forEach(note => note.open = true)")
   for (const theme of ['light', 'dark']) {
     await evaluate(`document.documentElement.dataset.theme = '${theme}'`)
+    await evaluate("document.querySelector('.new-order-form .field').getBoundingClientRect()")
+    await until("document.querySelector('.new-order-modal').getAnimations({ subtree: true }).every(animation => animation.playState !== 'running')")
     const image = await cdp('Page.captureScreenshot', { format: 'png' })
     await writeFile(join(output, `order-notes-${theme}.png`), Buffer.from(image.data, 'base64'))
   }
