@@ -235,7 +235,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
             <Field label={copy.name} {...register('name')} autoComplete="off" maxLength={160} aria-invalid={!!errors.name} />
             <Controller name="phone" control={control} render={({ field }) =>
               <PhoneField value={field.value} onChange={field.onChange} onBlur={field.onBlur} inputRef={field.ref} error={!!errors.phone} />} />
-            <NoteField label={copy.clientNote} value={clientNote} disabled={!phone || checkedPhone !== phone}
+            <NoteField compact label={copy.clientNote} value={clientNote} disabled={!phone || checkedPhone !== phone}
               onChange={text => setValue('clientNote', { key: phone, text })} />
             <h3 className="order-vehicle-heading">{copy.vehicle}</h3>
             {!!prefill?.vehicles.length&&<div className="field order-client-vehicle"><span>Автомобиль клиента</span>
@@ -267,7 +267,7 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
                     onChange={event => field.onChange(formatPlate(event.target.value))} />} />
               </div>
             </div>
-            <NoteField label={copy.vehicleNote} value={vehicleNote}
+            <NoteField compact label={copy.vehicleNote} value={vehicleNote}
               disabled={!vehicleKey || checkedPhone !== phone || vehicleLookup?.plate !== plate
                 || !!existingVehicle && (existingVehicle.clientId !== client?.id || existingVehicle.generationId !== draft.generationId)}
               onChange={text => setValue('vehicleNote', { key: vehicleKey, text })} />
@@ -297,13 +297,13 @@ export default function NewOrder({ onClose, onCreated, onServices, prefill, save
   </>
 }
 
-function NoteField({ label, value, disabled, onChange }: {
-  label: string; value: string; disabled?: boolean; onChange: (value: string) => void
+function NoteField({ label, value, disabled, compact, onChange }: {
+  label: string; value: string; disabled?: boolean; compact?: boolean; onChange: (value: string) => void
 }) {
   return <details className="order-note">
     <summary><span>{label}</span><span className="order-note-preview">{value.trim()}</span></summary>
-    <label className="field">
-      <textarea aria-label={label} rows={2} maxLength={noteLimit} value={value}
+    <label className={compact ? 'field order-note-compact' : 'field'}>
+      <textarea aria-label={label} rows={compact ? 1 : 2} wrap={compact ? 'off' : undefined} maxLength={noteLimit} value={value}
         placeholder={disabled ? copy.noteIdentity : copy.notePlaceholder}
         disabled={disabled} onChange={event => onChange(event.target.value)} />
     </label>

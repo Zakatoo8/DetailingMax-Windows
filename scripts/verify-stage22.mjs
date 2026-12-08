@@ -174,6 +174,18 @@ export async function verifyStage22({ cdp, evaluate, invoke, until, output }) {
       for (const section of ['Услуги и цены', 'Статистика', 'Резервная копия', 'О приложении', 'Внешний вид']) {
         await click(button('.settings-page nav', section))
         await fits('.settings-body')
+        if (section === 'Услуги и цены') {
+          await click(button('.settings-body', 'Добавить услугу'))
+          await fits('.service-editor-modal button[type=submit]')
+          assert.deepEqual(await evaluate("[...document.querySelectorAll('.service-editor-modal input')].map(field => field.name)"), ['name', 'price'])
+          for (const [field, value] of [['name', 'Проверка формы услуги'], ['price', '123,45']]) {
+            await evaluate(`document.querySelector('.service-editor-modal input[name=${field}]').focus()`)
+            await cdp('Input.insertText', { text: value })
+          }
+          await click(select('.service-editor-modal button[type=submit]'))
+          await until("!document.querySelector('.service-editor-modal')")
+          assert.ok((await invoke('list_services')).some(service => service.name === 'Проверка формы услуги' && service.defaultPrice === 12345))
+        }
       }
     }
     await until("!document.querySelector('[role=dialog]')")
@@ -194,6 +206,12 @@ export async function verifyStage22({ cdp, evaluate, invoke, until, output }) {
   for (const [index, note] of notes.entries()) {
     const section = select(noteSelector(index + 1))
     await evaluate(`${section}.open = true; ${section}.querySelector('textarea').focus()`)
+    if (index < 2) {
+      assert.ok(await evaluate(`(() => {
+        const editor = ${section}.querySelector('.order-note-compact').getBoundingClientRect()
+        return editor.height < 40 && editor.width >= ${section}.clientWidth - 2
+      })()`))
+    }
     await cdp('Input.insertText', { text: note })
     await until(`${section}.querySelector('textarea').value === ${JSON.stringify(note)}`)
   }
@@ -203,6 +221,7 @@ export async function verifyStage22({ cdp, evaluate, invoke, until, output }) {
   await click(select('.dock .plus'))
   await until("document.querySelectorAll('.order-note textarea:not(:disabled)').length === 3")
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.order-note textarea')].map(field => field.value)"), notes)
+  await evaluate("document.querySelectorAll('.order-note:has(.order-note-compact)').forEach(note => note.open = true)")
   for (const theme of ['light', 'dark']) {
     await evaluate(`document.documentElement.dataset.theme = '${theme}'`)
     const image = await cdp('Page.captureScreenshot', { format: 'png' })

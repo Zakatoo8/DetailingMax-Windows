@@ -46,19 +46,19 @@ export function StockEditor(props: Props) {
     setBusy(true)
     try {
       if(isStock) await inventory.saveStock({id:stock?.id,name,category,stock:quantity,purchasePrice:purchase,salePrice:price,lowStockThreshold:low,note:value('note')})
-      else await inventory.saveService({id:service?.id,name,category,defaultPrice:price})
+      else await inventory.saveService({id:service?.id,name,category:service?.category ?? '',defaultPrice:price})
       await draft.clear()
       props.onSaved()
     } catch (error) { setError(typeof error === 'string' ? error : 'Не удалось сохранить.') }
     finally { setBusy(false) }
   }
   return <Modal open title={props.item ? (isStock ? 'Редактировать товар' : 'Редактировать услугу') : (isStock ? 'Добавить товар' : 'Добавить услугу')}
-    className="inventory-modal stock-editor-modal" onChange={open=>{if(!open&&!busy)props.onClose()}}>
+    className={isStock ? 'inventory-modal stock-editor-modal' : 'inventory-modal stock-editor-modal service-editor-modal'} onChange={open=>{if(!open&&!busy)props.onClose()}}>
     <form ref={formRef} className="inventory-form" onSubmit={submit} onInput={()=>setDirty(true)}>
       <div className="stock-editor-fields">
       <Field label="Название" name="name" required defaultValue={props.item?.name} />
-      <Field label="Категория" name="category" defaultValue={props.item?.category} />
-      <Field label={isStock ? 'Цена продажи, ₽' : 'Цена по умолчанию, ₽'} name="price" inputMode="decimal" onChange={event => groupPriceInput(event.currentTarget)} required
+      {isStock && <Field label="Категория" name="category" defaultValue={stock?.category} />}
+      <Field label={isStock ? 'Цена продажи, ₽' : 'Цена, ₽'} name="price" inputMode="decimal" onChange={event => groupPriceInput(event.currentTarget)} required
         defaultValue={props.item ? formatMoneyNumber(stock?.salePrice ?? service?.defaultPrice ?? 0) : ''} />
       {isStock ? <>
         <Field label="Цена закупки, ₽" name="purchase" inputMode="decimal" onChange={event => groupPriceInput(event.currentTarget)} defaultValue={stock?.purchasePrice == null ? '' : formatMoneyNumber(stock.purchasePrice)} />

@@ -162,6 +162,7 @@
 }
 
 .modal.stock-editor-modal { height:min(620px,calc(100dvh - 60px));display:flex;flex-direction:column;overflow:hidden; }
+.modal.stock-editor-modal.service-editor-modal { height:min(310px,calc(100dvh - 60px)); }
 .stock-editor-modal > h2 { flex:none; }
 .stock-editor-modal > .inventory-form { display:flex;flex-direction:column;flex:1;min-height:0;gap:6px; }
 .stock-editor-fields { display:grid;align-content:start;gap:8px;flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:3px; }
