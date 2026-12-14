@@ -37,11 +37,11 @@ export function Payments({ kind, id, total }: { kind: Kind; id: number; total: n
     setError('')
     busy.current=true;setSaving(true)
     try {
-      await invoke('record_payment',{kind,id,amount:cents,method:kind==='customer'?method:'supplier'})
+      const history = await invoke<Payment[]>('record_payment',{kind,id,amount:cents,method:kind==='customer'?method:'supplier'})
+      setItems(history)
       setAmount('')
       setLastMethod(method)
       await draft.clear(true)
-      setItems(await invoke<Payment[]>('list_payments',{kind,id}))
     } catch(cause) { setError(typeof cause==='string'?cause:copy.saveError) }
     finally {busy.current=false;setSaving(false)}
   }

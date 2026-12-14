@@ -94,17 +94,31 @@ pub(crate) fn rotate_migration_backups(data: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn schema_columns(db: &Connection) -> rusqlite::Result<Vec<(String, String, String, i64, i64)>> {
+    let mut statement = db.prepare(
+        "SELECT t.name, c.name, c.type, c.pk, c.[notnull]
+         FROM sqlite_schema AS t JOIN pragma_table_info(t.name) AS c
+         WHERE t.type='table' AND t.name NOT GLOB 'sqlite_*'
+         ORDER BY t.name, c.name",
+    )?;
+    let rows = statement.query_map([], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    })?;
+    rows.collect()
+}
+
 fn validate(path: &Path) -> Result<Connection, Error> {
     let from = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    from.execute_batch("PRAGMA trusted_schema=OFF;")?;
+    from.execute_batch("PRAGMA trusted_schema=OFF; BEGIN;")?;
     let version: u32 = from.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if !(3..=crate::migrations::LATEST).contains(&version) {
         return Err("Несовместимая версия базы DetailingMax.".into());
     }
-    let count:i64=from.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND
-      name IN ('settings','clients','vehicles','orders','order_items','vehicle_catalog','appointments','products','services','special_order_products','order_changes','import_profiles')",[],|r|r.get(0))?;
-    if count != 12 {
-        return Err("Файл не содержит схему DetailingMax.".into());
+    // Сверяем с миграциями именно этой версии, включая старые резервные копии.
+    let mut reference = Connection::open_in_memory()?;
+    crate::migrations::migrate_to(&mut reference, version)?;
+    if schema_columns(&from)? != schema_columns(&reference)? {
+        return Err("Структура копии не соответствует версии DetailingMax.".into());
     }
     let result: String = from.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
     if result != "ok" {
@@ -113,22 +127,6 @@ fn validate(path: &Path) -> Result<Connection, Error> {
     let broken = from.prepare("PRAGMA foreign_key_check")?.exists([])?;
     if broken {
         return Err("В копии повреждены связи между записями.".into());
-    }
-    for sql in [
-        "SELECT key,value FROM settings LIMIT 0",
-        "SELECT id,status FROM orders LIMIT 0",
-        "SELECT id,price,quantity FROM order_items LIMIT 0",
-    ] {
-        from.prepare(sql)?;
-    }
-    if version >= 5 {
-        for sql in [
-            "SELECT id, price_date, is_current FROM price_lists LIMIT 0",
-            "SELECT heading_key, level FROM price_headings LIMIT 0",
-            "SELECT price_list_id, cost, stock, source_row FROM special_order_products LIMIT 0",
-        ] {
-            from.prepare(sql)?;
-        }
     }
     Ok(from)
 }
@@ -226,6 +224,27 @@ pub fn open_app_folder(app: AppHandle, location: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn backups_match_each_supported_version_and_reject_missing_payment_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("versions.sqlite3");
+        let mut source = Connection::open(&file).unwrap();
+        for version in 3..=crate::migrations::LATEST {
+            crate::migrations::migrate_to(&mut source, version).unwrap();
+            validate(&file).unwrap();
+        }
+        source.execute_batch("ALTER TABLE supplier_batch_items RENAME COLUMN retail TO missing;").unwrap();
+        assert!(validate(&file).is_err());
+        source.execute_batch("ALTER TABLE supplier_batch_items RENAME COLUMN missing TO retail;
+                              DROP TABLE customer_payments;").unwrap();
+        let mut live = Connection::open_in_memory().unwrap();
+        crate::migrations::migrate(&mut live).unwrap();
+        live.execute("INSERT INTO settings VALUES('test','original')", []).unwrap();
+        assert!(restore(&mut live, &file, dir.path()).is_err());
+        assert_eq!(live.query_row("SELECT value FROM settings WHERE key='test'", [],
+            |r| r.get::<_, String>(0)).unwrap(), "original");
+    }
+
     #[test]
     fn backup_restores_data_and_rejects_invalid_files() {
         let dir = tempfile::tempdir().unwrap();

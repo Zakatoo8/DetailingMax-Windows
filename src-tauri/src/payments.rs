@@ -21,15 +21,24 @@ pub enum Kind {
 
 #[tauri::command]
 pub async fn list_payments(app: AppHandle, kind: Kind, id: i64) -> Result<Vec<Payment>, String> {
-    run(app,move|db|{
-        let sql=match kind {
-            Kind::Customer=>"SELECT id,amount,method,paid_at FROM customer_payments WHERE order_id=?1 ORDER BY id DESC",
-            Kind::Supplier=>"SELECT id,amount,'supplier',paid_at FROM supplier_batch_payments WHERE batch_id=?1 ORDER BY id DESC",
-        };
-        let mut stmt=db.prepare(sql)?;
-        let rows=stmt.query_map([id],|r|Ok(Payment{id:r.get(0)?,amount:r.get(1)?,method:r.get(2)?,paid_at:r.get(3)?}))?.collect();
-        rows
-    }).await
+    run(app, move |db| payment_history(db, kind, id)).await
+}
+
+fn payment_history(db: &Connection, kind: Kind, id: i64) -> rusqlite::Result<Vec<Payment>> {
+    let sql = match kind {
+        Kind::Customer => "SELECT id,amount,method,paid_at FROM customer_payments WHERE order_id=?1 ORDER BY id DESC",
+        Kind::Supplier => "SELECT id,amount,'supplier',paid_at FROM supplier_batch_payments WHERE batch_id=?1 ORDER BY id DESC",
+    };
+    let mut stmt = db.prepare(sql)?;
+    let rows = stmt.query_map([id], |r| {
+        Ok(Payment {
+            id: r.get(0)?,
+            amount: r.get(1)?,
+            method: r.get(2)?,
+            paid_at: r.get(3)?,
+        })
+    })?;
+    rows.collect()
 }
 
 fn record(
@@ -38,7 +47,7 @@ fn record(
     id: i64,
     amount: i64,
     method: &str,
-) -> rusqlite::Result<Result<(), String>> {
+) -> rusqlite::Result<Result<Vec<Payment>, String>> {
     if !(1..=MAX_MONEY).contains(&amount) {
         return Ok(Err("Укажите положительную сумму.".into()));
     }
@@ -87,8 +96,9 @@ fn record(
         "DELETE FROM settings WHERE key=?1",
         [format!("draft:close:v1:payment:{owner}:{id}")],
     )?;
+    let history = payment_history(&tx, kind, id)?;
     tx.commit()?;
-    Ok(Ok(()))
+    Ok(Ok(history))
 }
 
 #[tauri::command]
@@ -98,7 +108,7 @@ pub async fn record_payment(
     id: i64,
     amount: i64,
     method: String,
-) -> Result<(), String> {
+) -> Result<Vec<Payment>, String> {
     run(app, move |db| record(db, kind, id, amount, &method)).await?
 }
 
@@ -145,9 +155,10 @@ mod tests {
         assert!(record(&db, Kind::Customer, 1, 3000, "card")
             .unwrap()
             .is_ok());
-        assert!(record(&db, Kind::Customer, 1, 7000, "cash")
-            .unwrap()
-            .is_ok());
+        let history = record(&db, Kind::Customer, 1, 7000, "cash").unwrap().unwrap();
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[0].amount, 7000);
+        assert_eq!(history[1].amount, 3000);
         assert!(record(&db, Kind::Customer, 1, 1, "cash").unwrap().is_err());
         assert!(record(&db, Kind::Supplier, 1, 4000, "supplier")
             .unwrap()

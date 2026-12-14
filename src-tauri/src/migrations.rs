@@ -35,7 +35,7 @@ pub fn migrate(db: &mut Connection) -> Result<(), MigrationError> {
     migrate_to(db, LATEST)
 }
 
-fn migrate_to(db: &mut Connection, target: u32) -> Result<(), MigrationError> {
+pub(crate) fn migrate_to(db: &mut Connection, target: u32) -> Result<(), MigrationError> {
     if target > LATEST {
         return Err("Неизвестная версия схемы DetailingMax.".into());
     }
