@@ -10,6 +10,7 @@ pub struct Payment {
     amount: i64,
     method: String,
     paid_at: String,
+    voided_at: Option<String>,
 }
 
 #[derive(Clone, Copy, serde::Deserialize)]
@@ -26,8 +27,8 @@ pub async fn list_payments(app: AppHandle, kind: Kind, id: i64) -> Result<Vec<Pa
 
 fn payment_history(db: &Connection, kind: Kind, id: i64) -> rusqlite::Result<Vec<Payment>> {
     let sql = match kind {
-        Kind::Customer => "SELECT id,amount,method,paid_at FROM customer_payments WHERE order_id=?1 ORDER BY id DESC",
-        Kind::Supplier => "SELECT id,amount,'supplier',paid_at FROM supplier_batch_payments WHERE batch_id=?1 ORDER BY id DESC",
+        Kind::Customer => "SELECT id,amount,method,paid_at,voided_at FROM customer_payments WHERE order_id=?1 ORDER BY id DESC",
+        Kind::Supplier => "SELECT id,amount,'supplier',paid_at,voided_at FROM supplier_batch_payments WHERE batch_id=?1 ORDER BY id DESC",
     };
     let mut stmt = db.prepare(sql)?;
     let rows = stmt.query_map([id], |r| {
@@ -36,6 +37,7 @@ fn payment_history(db: &Connection, kind: Kind, id: i64) -> rusqlite::Result<Vec
             amount: r.get(1)?,
             method: r.get(2)?,
             paid_at: r.get(3)?,
+            voided_at: r.get(4)?,
         })
     })?;
     rows.collect()
@@ -59,7 +61,7 @@ fn record(
             }
             let (total,paid):(i64,i64)=tx.query_row(
                 "SELECT coalesce((SELECT sum(price*quantity) FROM order_items WHERE order_id=?1),0),
-                    coalesce((SELECT sum(amount) FROM customer_payments WHERE order_id=?1),0)",[id],|r|Ok((r.get(0)?,r.get(1)?)))?;
+                    coalesce((SELECT sum(amount) FROM customer_payments WHERE order_id=?1 AND voided_at IS NULL),0)",[id],|r|Ok((r.get(0)?,r.get(1)?)))?;
             if amount > total - paid {
                 return Ok(Err("Сумма превышает остаток к оплате по заказу.".into()));
             }
@@ -73,7 +75,7 @@ fn record(
                 "SELECT EXISTS(SELECT 1 FROM supplier_batches WHERE id=?1 AND status IN ('ordered','received'))
                  AND NOT EXISTS(SELECT 1 FROM supplier_batch_items WHERE batch_id=?1 AND cost IS NULL),
                     coalesce((SELECT sum(cost*quantity) FROM supplier_batch_items WHERE batch_id=?1),0),
-                    coalesce((SELECT sum(amount) FROM supplier_batch_payments WHERE batch_id=?1),0)",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+                    coalesce((SELECT sum(amount) FROM supplier_batch_payments WHERE batch_id=?1 AND voided_at IS NULL),0)",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
             if !eligible {
                 return Ok(Err(
                     "Оплата доступна для оформленной закупки с известной суммой.".into(),
@@ -112,6 +114,38 @@ pub async fn record_payment(
     run(app, move |db| record(db, kind, id, amount, &method)).await?
 }
 
+
+fn void_entry(
+    db: &Connection,
+    kind: Kind,
+    id: i64,
+    payment_id: i64,
+) -> rusqlite::Result<Result<Vec<Payment>, String>> {
+    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    let sql = match kind {
+        Kind::Customer => "UPDATE customer_payments SET voided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id=?1 AND order_id=?2 AND voided_at IS NULL",
+        Kind::Supplier => "UPDATE supplier_batch_payments SET voided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id=?1 AND batch_id=?2 AND voided_at IS NULL",
+    };
+    if tx.execute(sql, params![payment_id, id])? != 1 {
+        return Ok(Err("Платёж уже отменён или не найден. Откройте запись заново.".into()));
+    }
+    let history = payment_history(&tx, kind, id)?;
+    tx.commit()?;
+    Ok(Ok(history))
+}
+
+#[tauri::command]
+pub async fn void_payment(
+    app: AppHandle,
+    kind: Kind,
+    id: i64,
+    payment_id: i64,
+) -> Result<Vec<Payment>, String> {
+    run(app, move |db| void_entry(db, kind, id, payment_id)).await?
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentEntry {
@@ -128,8 +162,8 @@ pub async fn payment_statistics(
     end: String,
 ) -> Result<Vec<PaymentEntry>, String> {
     run(app,move|db|{
-        let mut stmt=db.prepare("SELECT order_id,amount,method,paid_at FROM customer_payments WHERE paid_at>=?1 AND paid_at<?2
-            UNION ALL SELECT batch_id,amount,'supplier',paid_at FROM supplier_batch_payments WHERE paid_at>=?1 AND paid_at<?2 ORDER BY paid_at DESC")?;
+        let mut stmt=db.prepare("SELECT order_id,amount,method,paid_at FROM customer_payments WHERE voided_at IS NULL AND paid_at>=?1 AND paid_at<?2
+            UNION ALL SELECT batch_id,amount,'supplier',paid_at FROM supplier_batch_payments WHERE voided_at IS NULL AND paid_at>=?1 AND paid_at<?2 ORDER BY paid_at DESC")?;
         let rows=stmt.query_map(params![start,end],|r|Ok(PaymentEntry{target_id:r.get(0)?,amount:r.get(1)?,method:r.get(2)?,paid_at:r.get(3)?}))?.collect();
         rows
     }).await
@@ -168,5 +202,13 @@ mod tests {
             .is_err());
         let totals:(i64,i64)=db.query_row("SELECT (SELECT sum(amount) FROM customer_payments),(SELECT sum(amount) FROM supplier_batch_payments)",[],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
         assert_eq!(totals, (10000, 4000));
+        for (kind, amount, method) in [(Kind::Customer, 7000, "cash"), (Kind::Supplier, 4000, "supplier")] {
+            let payment = payment_history(&db, kind, 1).unwrap().remove(0);
+            assert!(void_entry(&db, kind, 2, payment.id).unwrap().is_err());
+            let history = void_entry(&db, kind, 1, payment.id).unwrap().unwrap();
+            assert!(history[0].voided_at.is_some());
+            assert!(void_entry(&db, kind, 1, payment.id).unwrap().is_err());
+            assert!(record(&db, kind, 1, amount, method).unwrap().is_ok());
+        }
     }
 }

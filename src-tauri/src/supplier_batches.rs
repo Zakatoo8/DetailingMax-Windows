@@ -28,7 +28,7 @@ struct BatchItem {
 #[tauri::command]
 pub async fn list_batches(app: AppHandle) -> Result<Vec<Batch>, String> {
     run(app, |db| {
-        let mut batches = db.prepare("SELECT id,status,created_at,ordered_at,coalesce((SELECT sum(amount) FROM supplier_batch_payments WHERE batch_id=s.id),0) FROM supplier_batches s ORDER BY id DESC")?;
+        let mut batches = db.prepare("SELECT id,status,created_at,ordered_at,coalesce((SELECT sum(amount) FROM supplier_batch_payments WHERE batch_id=s.id AND voided_at IS NULL),0) FROM supplier_batches s ORDER BY id DESC")?;
         let mut items = db.prepare("SELECT supplier_product_id,min(name),sum(quantity),sum(CASE WHEN source_order_id=0 THEN quantity ELSE 0 END),cost,retail
             FROM supplier_batch_items WHERE batch_id=?1 GROUP BY supplier_product_id,cost,retail
             ORDER BY CASE WHEN ?2 THEN min(rowid) END,min(name),supplier_product_id,cost,retail")?;
@@ -89,7 +89,7 @@ fn transition(db: &Connection, id: i64, next: &str) -> rusqlite::Result<Result<(
     }
     if next == "cancelled"
         && tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM supplier_batch_payments WHERE batch_id=?1)",
+            "SELECT EXISTS(SELECT 1 FROM supplier_batch_payments WHERE batch_id=?1 AND voided_at IS NULL)",
             [id],
             |r| r.get::<_, bool>(0),
         )?

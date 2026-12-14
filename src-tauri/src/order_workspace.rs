@@ -403,7 +403,7 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
             params![edit.status,edit.id])?;
     }
     let paid: i64 = tx.query_row(
-        "SELECT coalesce(sum(amount),0) FROM customer_payments WHERE order_id=?1",
+        "SELECT coalesce(sum(amount),0) FROM customer_payments WHERE order_id=?1 AND voided_at IS NULL",
         [edit.id],
         |r| r.get(0),
     )?;
@@ -622,7 +622,7 @@ enum Removal {
 fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<Removal> {
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
     let paid: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM customer_payments WHERE order_id=?1)",
+        "SELECT EXISTS(SELECT 1 FROM customer_payments WHERE order_id=?1 AND voided_at IS NULL)",
         [id],
         |row| row.get(0),
     )?;
@@ -637,7 +637,9 @@ fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<Removal> {
                 (SELECT json_group_array(json_object('name',name,'price',price,'quantity',quantity,'productId',product_id))
                  FROM order_items WHERE order_id=o.id),'changes',
                 (SELECT json_group_array(json_object('actor',actor,'time',changed_at,'kind',kind,'before',previous_value,'after',new_value))
-                 FROM order_changes WHERE order_id=o.id))
+                 FROM order_changes WHERE order_id=o.id),'voidedPayments',
+                (SELECT json_group_array(json_object('id',id,'amount',amount,'method',method,'paidAt',paid_at,'voidedAt',voided_at))
+                 FROM customer_payments WHERE order_id=o.id))
          FROM orders o WHERE o.id=?1", [id],
     )?;
     if saved == 0 {
@@ -648,6 +650,7 @@ fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<Removal> {
             stock_delta(&tx, item.source_id, item.quantity)?;
         }
     }
+    tx.execute("DELETE FROM customer_payments WHERE order_id=?1 AND voided_at IS NOT NULL", [id])?;
     tx.execute("DELETE FROM orders WHERE id=?1", [id])?;
     tx.commit()?;
     Ok(Removal::Removed)
@@ -692,7 +695,7 @@ mod deletion_tests {
                 .unwrap(),
             0
         );
-        db.execute("DELETE FROM customer_payments", []).unwrap();
+        db.execute("UPDATE customer_payments SET voided_at=CURRENT_TIMESTAMP", []).unwrap();
         assert_eq!(remove_order(&db, 1).unwrap(), Removal::Removed);
         assert_eq!(remove_order(&db, 1).unwrap(), Removal::Missing);
         let result: (i64, Option<i64>, i64) = db
@@ -705,5 +708,7 @@ mod deletion_tests {
             )
             .unwrap();
         assert_eq!(result, (1, None, 0));
+        assert_eq!(db.query_row("SELECT json_extract(snapshot,'$.voidedPayments[0].amount') FROM order_deletions",
+            [], |r| r.get::<_, i64>(0)).unwrap(), 1);
     }
 }

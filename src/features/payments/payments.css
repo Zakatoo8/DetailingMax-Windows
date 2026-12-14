@@ -1,0 +1,8 @@
+.payment-panel .payment-entries li { display:grid;grid-template-columns:minmax(0,1fr);gap:4px }
+.payment-line,.payment-confirm > div { display:flex;align-items:center;gap:6px;flex-wrap:wrap }
+.payment-line > span { flex:1;min-width:110px }
+.payment-line s { color:var(--muted-ink);font-weight:500 }
+.payment-panel .payment-entries .btn { font-size:12px;padding:6px 9px;min-height:28px }
+.payment-panel .payment-entries .ghost { background:var(--bg) }
+.payment-confirm { display:grid;gap:6px;padding-block:6px;line-height:1.45 }
+.payment-panel .payment-confirm strong { white-space:normal }

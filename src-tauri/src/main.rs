@@ -135,6 +135,7 @@ fn main() {
             order_workspace::update_order,
             payments::list_payments,
             payments::record_payment,
+            payments::void_payment,
             payments::payment_statistics,
             order_workspace::change_order_status,
             order_workspace::delete_order,
