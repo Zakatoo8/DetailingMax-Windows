@@ -5,7 +5,7 @@ import { motion, usePresence } from 'motion/react'
 import { Plus, Settings, X } from 'lucide-react'
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { track } from '../../lib/track'
-import { normalizePlate } from '../../lib/plate'
+import { isValidPlate, normalizePlate } from '../../lib/plate'
 import { ru } from '../../i18n/ru'
 
 export function Button({ ghost, className = '', ...props }: ComponentProps<'button'> & { ghost?: boolean }) {
@@ -77,6 +77,7 @@ export function Plate({ children }: { children: ReactNode }) {
   return <span className="plate">{children}</span>
 }
 export function OrderPlate({ value }: { value: string }) {
+  if (!isValidPlate(value)) return <Plate>{value}</Plate>
   const plate = normalizePlate(value)
   return <span className="order-registration" aria-label={plate}>
     <span className="order-registration-main">{plate.slice(0, 1)} {plate.slice(1, 4)} {plate.slice(4, 6)}</span>

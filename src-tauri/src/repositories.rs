@@ -178,7 +178,7 @@ pub async fn list_vehicles(app: AppHandle) -> Result<Vec<Vehicle>, String> {
     read_db(app, |db| {
         query(
             db,
-            "SELECT v.id,v.client_id,v.generation_id,v.plate,v.notes,v.archived,v.created_at,v.updated_at,
+            "SELECT v.id,v.client_id,v.generation_id,coalesce(v.legacy_plate,v.plate) AS plate,v.notes,v.archived,v.created_at,v.updated_at,
                     b.name AS brand,m.name AS model,g.name AS generation,g.year_from,g.year_to
              FROM vehicles v JOIN vehicle_catalog g ON g.id=v.generation_id
              JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id
@@ -236,7 +236,7 @@ pub async fn find_vehicle_by_plate(
 ) -> Result<Option<Vehicle>, String> {
     read_db(app, move |db| {
         db.query_row(
-            "SELECT v.id,v.client_id,v.generation_id,v.plate,v.notes,v.archived,v.created_at,v.updated_at,
+            "SELECT v.id,v.client_id,v.generation_id,coalesce(v.legacy_plate,v.plate) AS plate,v.notes,v.archived,v.created_at,v.updated_at,
                     b.name AS brand,m.name AS model,g.name AS generation,g.year_from,g.year_to
              FROM vehicles v JOIN vehicle_catalog g ON g.id=v.generation_id
              JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id

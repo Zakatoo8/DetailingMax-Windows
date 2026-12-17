@@ -106,7 +106,7 @@ fn save_vehicle_record(
     let id =
         if let Some(id) = draft.id {
             if tx.execute(
-            "UPDATE vehicles SET generation_id=?1,plate=?2,notes=?3 WHERE id=?4 AND client_id=?5",
+            "UPDATE vehicles SET generation_id=?1,plate=?2,notes=?3,legacy_plate=NULL WHERE id=?4 AND client_id=?5",
             params![draft.generation_id, draft.plate, draft.notes, id, draft.client_id],
         )? == 0
         {

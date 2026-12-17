@@ -129,10 +129,10 @@ pub async fn global_search(app: AppHandle, query: String) -> Result<Vec<Hit>, St
         let queries=[
           ("client","SELECT DISTINCT c.id,c.name,c.phone FROM clients c LEFT JOIN vehicles v ON v.client_id=c.id AND v.archived=0
               WHERE c.archived=0 AND (instr(dm_key(c.name),?1)>0 OR instr(dm_key(c.name),?2)>0 OR instr(dm_key(c.name),?3)>0
-                  OR instr(dm_key(c.phone),?1)>0 OR instr(dm_key(coalesce(v.plate,'')),?4)>0) LIMIT 12"),
-          ("order","SELECT o.id,b.name||' '||m.name,v.plate FROM orders o JOIN vehicles v ON v.id=o.vehicle_id
+                  OR instr(dm_key(c.phone),?1)>0 OR instr(dm_key(coalesce(v.legacy_plate,v.plate,'')),?4)>0) LIMIT 12"),
+          ("order","SELECT o.id,b.name||' '||m.name,coalesce(v.legacy_plate,v.plate) FROM orders o JOIN vehicles v ON v.id=o.vehicle_id
               JOIN vehicle_catalog g ON g.id=v.generation_id JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id
-              WHERE instr(dm_key(v.plate),?4)>0 OR instr(dm_key(b.name||m.name),?1)>0
+              WHERE instr(dm_key(coalesce(v.legacy_plate,v.plate)),?4)>0 OR instr(dm_key(b.name||m.name),?1)>0
                   OR instr(dm_key(b.name||m.name),?2)>0 OR instr(dm_key(b.name||m.name),?3)>0 ORDER BY o.id DESC LIMIT 12"),
           ("stock","SELECT id,name,category FROM products WHERE archived=0 AND
               (instr(dm_key(name),?1)>0 OR instr(dm_key(name),?2)>0 OR instr(dm_key(name),?3)>0 OR instr(dm_key(name),?4)>0) LIMIT 12"),

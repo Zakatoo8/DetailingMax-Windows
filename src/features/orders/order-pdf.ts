@@ -4,7 +4,7 @@ import type { OrderSummary } from '../../db/orders'
 import { ru } from '../../i18n/ru'
 import { formatMoney } from '../../lib/money'
 import { formatPhone } from '../../lib/phone'
-import { formatPlate } from '../../lib/plate'
+import { displayPlate } from '../../lib/plate'
 
 type PdfLine = { name: string; quantity: number; price: number }
 
@@ -36,7 +36,7 @@ export async function makeOrderPdf(order: OrderSummary, items: readonly PdfLine[
   for (const value of [
     copy.pdfDate + ' · ' + date,
     ru.newOrder.customer + ' · ' + order.name + ' · ' + formatPhone(order.phone),
-    ru.newOrder.vehicle + ' · ' + [order.brand, order.model, order.generation, formatPlate(order.plate)].join(' '),
+    ru.newOrder.vehicle + ' · ' + [order.brand, order.model, order.generation, displayPlate(order.plate)].join(' '),
   ]) {
     const lines: string[] = doc.splitTextToSize(value, to - from)
     doc.text(lines, from, y)
@@ -75,6 +75,14 @@ export async function makeOrderPdf(order: OrderSummary, items: readonly PdfLine[
     y += height
     doc.setDrawColor(230)
     doc.line(from, y - 4, to, y - 4)
+  }
+  const adjustment = order.legacyPriceAdjustment ?? 0
+  if (adjustment !== 0) {
+    if (y + 18 > 275) nextPage()
+    doc.text(copy.legacyPriceAdjustment, from, y)
+    doc.text(formatMoney(adjustment), to, y, { align: 'right' })
+    y += 8
+    total += adjustment
   }
   if (y + 10 > 275) nextPage()
   doc.setFontSize(14)

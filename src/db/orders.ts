@@ -26,6 +26,7 @@ export interface OrderSummary extends Pick<Order, 'id' | 'status' | 'receivedAt'
   yearFrom: number | null
   yearTo: number | null
   total: number
+  legacyPriceAdjustment?: number
 }
 type DraftItem = CreateOrderInput['items'][number]
 export interface OrderChanges {

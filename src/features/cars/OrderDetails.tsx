@@ -7,7 +7,7 @@ import { orders, type OrderChanges, type OrderSummary } from '../../db/orders'
 import { ru } from '../../i18n/ru'
 import { invoke, track } from '../../lib/track'
 import { formatGeneration } from '../../lib/catalog'
-import { formatMoneyNumber, parseMoney } from '../../lib/money'
+import { formatMoney, formatMoneyNumber, parseMoney } from '../../lib/money'
 import { formatPhone } from '../../lib/phone'
 import { OrderChecklist, OrderFooter } from '../orders/OrderChecklist'
 import { orderTotal, type Choice, type Line } from '../orders/order-draft'
@@ -54,7 +54,10 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
     return () => { alive = false }
   }, [order.id])
   const same = (a: Choice,b: Choice) => a.id===b.id && a.source===b.source
-  const total = orderTotal(items ?? [])
+  const adjustment = order.legacyPriceAdjustment ?? 0
+  const subtotal = orderTotal(items ?? [])
+  const adjusted = subtotal === null ? null : subtotal + adjustment
+  const total = adjusted !== null && Number.isSafeInteger(adjusted) && adjusted >= 0 ? adjusted : null
   function add(choice: Choice) {
     setItems(previous => previous?.some(line=>same(line,choice))
       ? previous.map(line=>same(line,choice) ? {...line,quantity:Math.min(Number.MAX_SAFE_INTEGER,line.quantity+1)} : line)
@@ -132,6 +135,7 @@ export default function OrderDetails({ order, onClose, onSaved }: { order: Order
               change={line=>setItems(previous=>previous?.map(item=>same(item,line)?{...item,...line}:item))}
               remove={line=>setItems(previous=>previous?.filter(item=>!same(item,line)))} />
           <OrderFooter items={items ?? []} total={total} showCompletion feedback={<>
+            {adjustment !== 0 && <p>{ru.orderStage22.legacyPriceAdjustment} · {formatMoney(adjustment)}</p>}
             {catalogError && <p className="order-error" role="alert">{ru.newOrder.catalogError}</p>}
             {error && <p className="order-error" role="alert">{error}</p>}
           </>} actions={<>

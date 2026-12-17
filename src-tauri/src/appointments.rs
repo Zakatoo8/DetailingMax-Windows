@@ -58,7 +58,7 @@ pub async fn list_appointments(
 ) -> Result<Vec<Appointment>, String> {
     run(app,move|db|{
         let mut statement=db.prepare("SELECT a.id,a.starts_at,a.duration_minutes,a.client_id,a.vehicle_id,a.order_id,a.comment,
-          c.name,c.phone,v.plate,b.name,m.name,g.id,a.bay_id,a.worker_id FROM appointments a JOIN clients c ON c.id=a.client_id
+          c.name,c.phone,coalesce(v.legacy_plate,v.plate),b.name,m.name,g.id,a.bay_id,a.worker_id FROM appointments a JOIN clients c ON c.id=a.client_id
           JOIN vehicles v ON v.id=a.vehicle_id JOIN vehicle_catalog g ON g.id=v.generation_id
           JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id
           WHERE (?3 IS NOT NULL AND a.order_id=?3) OR (?3 IS NULL AND a.starts_at<?2 AND julianday(a.starts_at)+a.duration_minutes/1440.0>julianday(?1)) ORDER BY a.starts_at")?;

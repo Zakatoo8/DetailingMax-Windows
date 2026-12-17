@@ -14,7 +14,7 @@ import type { Client,Vehicle } from '../../db/records'
 import { formatGeneration } from '../../lib/catalog'
 import { formatMoney } from '../../lib/money'
 import { formatPhone,normalizePhone } from '../../lib/phone'
-import { formatPlate,normalizePlate } from '../../lib/plate'
+import { displayPlate,formatPlate,normalizePlate } from '../../lib/plate'
 import { ru } from '../../i18n/ru'
 import { CatalogPicker } from '../orders/CatalogPicker'
 import { useCatalogOptions } from '../orders/use-order-catalog'
@@ -59,7 +59,7 @@ export function Clients({revision,onOrder,onNew,targetId,onTargetHandled}:{revis
     return <button className="client-row" key={entry.client.id} onClick={()=>setSelected(entry)}
       {...(!virtual && intro.row(index))} data-archived={entry.client.archived}>
       <i>{entry.client.name[0]?.toUpperCase()}</i>
-      <div><strong>{entry.client.name}</strong><small>{formatPhone(entry.client.phone)} · {activeVehicles.map(vehicle=>formatPlate(vehicle.plate)).join(', ')||copy.noVehicle}</small></div>
+      <div><strong>{entry.client.name}</strong><small>{formatPhone(entry.client.phone)} · {activeVehicles.map(vehicle=>displayPlate(vehicle.plate)).join(', ')||copy.noVehicle}</small></div>
       <span className="client-row-meta">{entry.client.archived&&<em>{copy.archived}</em>}{copy.orders(entry.orders.length)}</span>
       <b>{formatMoney(entry.total)}</b></button>
   }
@@ -185,7 +185,7 @@ function VehicleEditor({client,vehicle,orders,onClose,onSaved,onOrder}:{
   const parts=vehicle?.generationId.split('/')??[]
   const {register,control,setValue,resetField,handleSubmit,watch,getValues,reset,formState:{errors,isSubmitting,isDirty}}=useForm<VehicleFields>({
     resolver:zodResolver(vehicleFields),defaultValues:{brandId:parts[0]??'',modelId:parts.length>1?parts.slice(0,2).join('/'):'',
-      generationId:vehicle?.generationId??'',plate:vehicle?formatPlate(vehicle.plate):'',notes:vehicle?.notes??''},
+      generationId:vehicle?.generationId??'',plate:vehicle?displayPlate(vehicle.plate):'',notes:vehicle?.notes??''},
   })
   const brandId=watch('brandId')||undefined
   const draft = useCloseDraft({ id:'vehicle:'+client.id+':'+(vehicle?.id??'new'), dirty:isDirty, busy:isSubmitting, read:()=>getValues(),

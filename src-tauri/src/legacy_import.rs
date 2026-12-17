@@ -139,6 +139,29 @@ fn plate(value: &str) -> String {
         .collect()
 }
 
+fn legacy_generation(tx: &Transaction<'_>, brand: &str, model: &str) -> rusqlite::Result<String> {
+    let brand_key = format!("legacy/{:x}", Sha256::digest(brand.as_bytes()));
+    let model_key = format!("{brand_key}/{:x}", Sha256::digest(model.as_bytes()));
+    let generation_key = format!("{model_key}/unknown");
+    for (id, parent, kind, name) in [
+        (&brand_key, None, "brand", brand),
+        (&model_key, Some(&brand_key), "model", model),
+        (
+            &generation_key,
+            Some(&model_key),
+            "generation",
+            "Поколение не указано",
+        ),
+    ] {
+        tx.execute(
+            "INSERT INTO vehicle_catalog(id,parent_id,kind,name) VALUES(?1,?2,?3,?4)
+             ON CONFLICT(id) DO NOTHING",
+            params![id, parent, kind, name],
+        )?;
+    }
+    Ok(generation_key)
+}
+
 fn migrate_rows(
     db: &Connection,
     old: &Connection,
@@ -207,21 +230,17 @@ fn migrate_rows(
             report.issue(format!("Автомобиль №{id}: клиент не сопоставлен."));
             continue;
         };
-        let plate = plate(&r.get::<_, String>(4)?);
-        if !crate::new_order::valid_plate(&plate) {
-            report.issue(format!("Автомобиль №{id}: неподдерживаемый госномер."));
-            continue;
-        }
+        let original_plate: String = r.get(4)?;
+        let plate = plate(&original_plate);
+        let valid_plate = crate::new_order::valid_plate(&plate);
         let brand: String = r.get(2)?;
         let model: String = r.get(3)?;
-        let matches=tx.prepare("SELECT g.id,m.name,b.name FROM vehicle_catalog g JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id WHERE g.kind='generation'")?
+        let matches=tx.prepare("SELECT g.id,m.name,b.name FROM vehicle_catalog g JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id WHERE g.kind='generation' AND g.id NOT GLOB 'legacy/*'")?
            .query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?)))?
            .filter_map(|row|match row {Ok((gen,m,b)) if m.trim().to_lowercase()==model.trim().to_lowercase()&&b.trim().to_lowercase()==brand.trim().to_lowercase()=>Some(Ok(gen)),Ok(_)=>None,Err(e)=>Some(Err(e))}).collect::<rusqlite::Result<Vec<_>>>()?;
-        let [generation] = matches.as_slice() else {
-            report.issue(format!(
-                "Автомобиль №{id}: поколение не определено однозначно."
-            ));
-            continue;
+        let generation = match matches.as_slice() {
+            [generation] => generation.clone(),
+            _ => legacy_generation(&tx, &brand, &model)?,
         };
         let existing = tx
             .query_row(
@@ -237,18 +256,23 @@ fn migrate_rows(
             )
             .optional()?;
         let new_id = match existing {
-            Some((found, owner, gen)) if owner == client && gen == *generation => {
+            Some((found, owner, gen)) if valid_plate && owner == client && gen == generation => {
                 report.merged += 1;
                 found
             }
-            Some(_) => {
-                report.issue(format!("Автомобиль №{id}: номер занят другой карточкой."));
-                continue;
-            }
-            None => {
+            existing => {
+                let key = if valid_plate && existing.is_none() {
+                    plate
+                } else {
+                    format!("legacy:{}:{id}", report.source)
+                };
+                let keep_original =
+                    !valid_plate || generation.starts_with("legacy/") || existing.is_some();
+                let original = keep_original.then_some(original_plate);
                 tx.execute(
-                    "INSERT INTO vehicles(client_id,plate,generation_id,notes) VALUES(?1,?2,?3,?4)",
-                    params![client, plate, generation, r.get::<_, String>(5)?],
+                    "INSERT INTO vehicles(client_id,plate,generation_id,notes,legacy_plate)
+                     VALUES(?1,?2,?3,?4,?5)",
+                    params![client, key, generation, r.get::<_, String>(5)?, original],
                 )?;
                 report.added += 1;
                 tx.last_insert_rowid()
@@ -363,6 +387,54 @@ mod tests {
             .query_row("SELECT full_name FROM clients", [], |r| r.get(0))
             .unwrap();
         assert_eq!(name, "Клиент");
+    }
+
+    #[test]
+    fn preserves_legacy_vehicles_and_order_totals() {
+        let old = Connection::open_in_memory().unwrap();
+        old.execute_batch(include_str!("../tests/fixtures/legacy-0.3.1-schema.sql"))
+            .unwrap();
+        old.execute_batch(
+            "INSERT INTO clients(full_name,phone,created_at)
+               VALUES('Первый','89000000000','2026-01-01'),('Второй','89000000001','2026-01-01');
+             INSERT INTO cars(client_id,brand,model,plate,created_at)
+               VALUES(1,'Марка','Модель','Без номера','2026-01-01'),
+                     (2,'Другая марка','Другая модель','Без номера','2026-01-01');
+             INSERT INTO orders(id,client_id,car_id,bay_number,bay_name,total_price,status,created_at)
+               VALUES('#1',1,1,1,'Пост',180,'completed','2026-01-01T09:00:00Z'),
+                     ('#2',2,2,1,'Пост',20,'completed','2026-01-01T09:00:00Z');
+             INSERT INTO order_checklist(order_id,task,done,price) VALUES('#1','Работа',1,100);
+             INSERT INTO order_items(order_id,name,client_price,cost_price)
+               VALUES('#1','Работа',100,0),('#1','Работа',100,0),('#2','Товар',10,0);",
+        )
+        .unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::migrations::migrate(&mut db).unwrap();
+        let report = migrate_rows(&db, &old, "fixture".into(), true).unwrap();
+        assert_eq!((report.added, report.skipped), (6, 0));
+        let duplicate_plate: i64 = db
+            .query_row("SELECT count(*) FROM vehicles WHERE legacy_plate='Без номера'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(duplicate_plate, 2);
+        assert_eq!(
+            db.query_row("SELECT name FROM vehicle_catalog WHERE id=(SELECT generation_id FROM vehicles WHERE id=1)", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "Поколение не указано"
+        );
+        let mut stmt = db
+            .prepare(
+                "SELECT count(i.id), sum(i.price) + o.legacy_price_adjustment
+                 FROM orders o JOIN order_items i ON i.order_id=o.id GROUP BY o.id ORDER BY o.id",
+            )
+            .unwrap();
+        let totals = stmt
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(totals, [(2, 18_000), (1, 2_000)]);
+        assert_eq!(migrate_rows(&db, &old, "fixture".into(), true).unwrap().added, 0);
     }
 
     #[test]
@@ -500,7 +572,7 @@ fn import_orders(tx: &Transaction<'_>, old: &Connection, report: &mut Report) ->
             report.issue(format!("Заказ {id}: несовместимая связь или дата."));
             continue;
         }
-        let check = checklist
+        let mut lines = checklist
             .query_map([&id], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
@@ -514,36 +586,40 @@ fn import_orders(tx: &Transaction<'_>, old: &Connection, report: &mut Report) ->
                 Ok((r.get::<_, String>(0)?, false, r.get::<_, i64>(1)?))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let total = cents(row.get(3)?);
-        let sum = |lines: &[(String, bool, i64)]| {
-            lines.iter().try_fold(0_i64, |acc, (name, _, price)| {
-                if name.trim().is_empty() {
-                    return None;
-                }
-                acc.checked_add(cents(*price)?)
-            })
-        };
-        // The legacy UI writes product lines into both collections.
-        let lines = if inventory.is_empty()
-            || (sum(&check) == total
-                && inventory.iter().all(|(name, _, price)| {
-                    check
-                        .iter()
-                        .any(|(other, _, amount)| name == other && price == amount)
-                })) {
-            check
-        } else if check.is_empty() {
-            inventory
-        } else {
-            report.issue(format!(
-                "Заказ {id}: позиции и чек-лист нельзя объединить без дублей."
-            ));
+        let Some(total) = cents(row.get(3)?) else {
+            report.issue(format!("Заказ {id}: некорректная исходная сумма."));
             continue;
         };
-        if total.is_none() || sum(&lines) != total {
-            report.issue(format!("Заказ {id}: сумма позиций не совпадает с итогом."));
-            continue;
+        // The old application can record the same product in both collections.
+        // Match copies one to one so repeated identical lines are preserved.
+        let mut remaining = BTreeMap::new();
+        for (name, _, price) in &lines {
+            *remaining.entry((name.clone(), *price)).or_insert(0_usize) += 1;
         }
+        for line in inventory {
+            if let Some(count) = remaining.get_mut(&(line.0.clone(), line.2)) {
+                if *count > 0 {
+                    *count -= 1;
+                    continue;
+                }
+            }
+            lines.push(line);
+        }
+        let mut subtotal = 0;
+        let mut imported_lines = Vec::new();
+        let mut rejected_lines = Vec::new();
+        for (name, done, price) in lines {
+            match cents(price).filter(|amount| {
+                !name.trim().is_empty() && *amount <= crate::new_order::MAX_MONEY - subtotal
+            }) {
+                Some(amount) => {
+                    subtotal += amount;
+                    imported_lines.push((name, done, amount));
+                }
+                None => rejected_lines.push(format!("«{name}» ({price} ₽)")),
+            }
+        }
+        let adjustment = total - subtotal;
         let service_names = services
             .query_map([&id], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -560,12 +636,24 @@ fn import_orders(tx: &Transaction<'_>, old: &Connection, report: &mut Report) ->
         if !service_names.is_empty() {
             note.push_str(&format!("\nУслуги: {}", service_names.join(", ")));
         }
-        tx.execute("INSERT INTO orders(id,client_id,vehicle_id,status,received_at,status_changed_at,note)
-          SELECT max(coalesce((SELECT max(id) FROM orders),0),coalesce((SELECT max(order_id) FROM order_deletions),0))+1,?1,?2,?3,?4,?4,?5",
-          params![client,vehicle,status,timestamp,note])?;
+        if adjustment != 0 {
+            note.push_str(&format!(
+                "\nИсходный итог: {} ₽. Сумма перенесённых позиций: {} ₽.",
+                total / 100,
+                subtotal / 100
+            ));
+        }
+        if !rejected_lines.is_empty() {
+            note.push_str(&format!(
+                "\nПозиции с некорректным названием или ценой: {}",
+                rejected_lines.join(", ")
+            ));
+        }
+        tx.execute("INSERT INTO orders(id,client_id,vehicle_id,status,received_at,status_changed_at,note,legacy_price_adjustment)
+          SELECT max(coalesce((SELECT max(id) FROM orders),0),coalesce((SELECT max(order_id) FROM order_deletions),0))+1,?1,?2,?3,?4,?4,?5,?6",
+          params![client,vehicle,status,timestamp,note,adjustment])?;
         let new_id = tx.last_insert_rowid();
-        for (name, done, price) in lines {
-            let price = cents(price).expect("sum already validated");
+        for (name, done, price) in imported_lines {
             tx.execute(
                 "INSERT INTO order_items(order_id,kind,name,default_price,price,quantity,completed)
                 VALUES(?1,'custom',?2,?3,?3,1,?4)",

@@ -5,6 +5,7 @@ export const ru = {
     exportPdf: 'Сохранить PDF', exportError: 'Не удалось сохранить PDF. Проверьте доступ к выбранной папке и данные заказа.',
     pdfSavedOrder: 'В PDF попадёт сохранённая версия заказа',
     pdfDate: 'Дата приёма', pdfName: 'Позиция', pdfQuantity: 'Количество', pdfPrice: 'Цена', pdfSum: 'Сумма',
+    legacyPriceAdjustment: 'Разница с исходным итогом',
     historyLabels: { status: 'Изменён статус', price: 'Изменена позиция', identity: 'Изменены данные клиента или автомобиля' },
     completion: (done: number, count: number) => `Выполнено ${done} из ${count}`,
   },

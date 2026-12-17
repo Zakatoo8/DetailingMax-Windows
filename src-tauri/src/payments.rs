@@ -60,7 +60,8 @@ fn record(
                 return Ok(Err("Выберите способ оплаты.".into()));
             }
             let (total,paid):(i64,i64)=tx.query_row(
-                "SELECT coalesce((SELECT sum(price*quantity) FROM order_items WHERE order_id=?1),0),
+                "SELECT coalesce((SELECT sum(price*quantity) FROM order_items WHERE order_id=?1),0)
+                    + coalesce((SELECT legacy_price_adjustment FROM orders WHERE id=?1),0),
                     coalesce((SELECT sum(amount) FROM customer_payments WHERE order_id=?1 AND voided_at IS NULL),0)",[id],|r|Ok((r.get(0)?,r.get(1)?)))?;
             if amount > total - paid {
                 return Ok(Err("Сумма превышает остаток к оплате по заказу.".into()));

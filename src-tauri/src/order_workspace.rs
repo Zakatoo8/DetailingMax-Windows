@@ -26,6 +26,7 @@ pub struct Summary {
     status_changed_at: String,
     note: String,
     total: i64,
+    legacy_price_adjustment: i64,
 }
 
 #[derive(Serialize)]
@@ -100,8 +101,9 @@ pub async fn list_order_summaries(app: AppHandle) -> Result<Vec<Summary>, String
 
 fn summaries(db: &Connection) -> rusqlite::Result<Vec<Summary>> {
     let mut statement = db.prepare(
-            "SELECT o.id,o.client_id,o.vehicle_id,c.name,c.phone,v.plate,b.name,m.name,g.name,g.year_from,g.year_to,
-                o.status, o.received_at, o.status_changed_at, o.note, coalesce(i.total, 0)
+            "SELECT o.id,o.client_id,o.vehicle_id,c.name,c.phone,coalesce(v.legacy_plate,v.plate),b.name,m.name,g.name,g.year_from,g.year_to,
+                o.status, o.received_at, o.status_changed_at, o.note,
+                coalesce(i.total, 0) + o.legacy_price_adjustment, o.legacy_price_adjustment
              FROM orders o JOIN clients c ON c.id=o.client_id JOIN vehicles v ON v.id=o.vehicle_id
              JOIN vehicle_catalog g ON g.id=v.generation_id
              JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id
@@ -126,6 +128,7 @@ fn summaries(db: &Connection) -> rusqlite::Result<Vec<Summary>> {
             status_changed_at: r.get(13)?,
             note: r.get(14)?,
             total: r.get(15)?,
+            legacy_price_adjustment: r.get(16)?,
         })
     })?;
     rows.collect()
@@ -247,18 +250,19 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
             .checked_add(line.price.checked_mul(line.quantity)?)
             .filter(|amount| *amount <= MAX_MONEY)
     });
-    if total.is_none() {
-        return Err(SaveError::Invalid("Проверьте цены и количество позиций."));
-    }
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
-    let (current, revision): (String, i64) = tx
+    let (current, revision, adjustment): (String, i64, i64) = tx
         .query_row(
-            "SELECT status,revision FROM orders WHERE id=?1",
+            "SELECT status,revision,legacy_price_adjustment FROM orders WHERE id=?1",
             [edit.id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?
         .ok_or(SaveError::Invalid("Заказ не найден."))?;
+    let total = total
+        .and_then(|subtotal| subtotal.checked_add(adjustment))
+        .filter(|amount| (0..=MAX_MONEY).contains(amount))
+        .ok_or(SaveError::Invalid("Проверьте цены и количество позиций."))?;
     if edit.revision.is_some_and(|expected| expected != revision) {
         return Err(SaveError::Invalid(
             "Заказ уже изменён. Откройте карточку заново.",
@@ -297,7 +301,7 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
             ))?;
             let snapshot = |client, vehicle| {
                 tx.query_row(
-                "SELECT json_object('name',c.name,'phone',c.phone,'plate',v.plate,'generationId',v.generation_id)
+                "SELECT json_object('name',c.name,'phone',c.phone,'plate',coalesce(v.legacy_plate,v.plate),'generationId',v.generation_id)
                  FROM clients c CROSS JOIN vehicles v WHERE c.id=?1 AND v.id=?2",
                 params![client,vehicle], |r| r.get::<_,String>(0),
             )
@@ -407,7 +411,7 @@ fn save(db: &Connection, edit: Edit) -> Result<(), SaveError> {
         [edit.id],
         |r| r.get(0),
     )?;
-    if total.is_some_and(|total| total < paid) {
+    if total < paid {
         return Err(SaveError::Invalid(
             "Итог заказа не может быть меньше уже оплаченной суммы.",
         ));
@@ -633,7 +637,7 @@ fn remove_order(db: &Connection, id: i64) -> rusqlite::Result<Removal> {
         "INSERT INTO order_deletions(order_id,actor,snapshot)
          SELECT o.id,coalesce((SELECT value FROM settings WHERE key='user_name'),'Владелец'),
             json_object('clientId',o.client_id,'vehicleId',o.vehicle_id,'status',o.status,
-                'note',o.note,'receivedAt',o.received_at,'items',
+                'note',o.note,'receivedAt',o.received_at,'legacyPriceAdjustment',o.legacy_price_adjustment,'items',
                 (SELECT json_group_array(json_object('name',name,'price',price,'quantity',quantity,'productId',product_id))
                  FROM order_items WHERE order_id=o.id),'changes',
                 (SELECT json_group_array(json_object('actor',actor,'time',changed_at,'kind',kind,'before',previous_value,'after',new_value))

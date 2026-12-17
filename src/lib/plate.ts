@@ -28,3 +28,7 @@ export function isValidPlate(value: string): boolean {
   return compact.length === plate.length && /^[АВЕКМНОРСТУХ][0-9]{3}[АВЕКМНОРСТУХ]{2}[0-9]{2,3}$/.test(plate)
     && isPlateRegion(plate.slice(6))
 }
+
+export function displayPlate(value: string): string {
+  return isValidPlate(value) ? formatPlate(value) : value
+}
