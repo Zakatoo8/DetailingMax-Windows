@@ -145,6 +145,7 @@ export const ru = {
     noVehicle: 'Автомобиль не указан', orders: (count:number) => `Заказов: ${count}`, archived: 'Архив',
     notes: 'Заметки', total: 'Общая сумма', vehicles: 'Автомобили', history: 'История заказов', noOrders: 'Заказов пока нет.',
     newOrder: 'Новый заказ', addVehicle: 'Добавить автомобиль', editVehicle: 'Карточка автомобиля',
+    confirmGeneration: 'Уточните поколение по VIN, году выпуска или документам автомобиля.',
     saveVehicle: 'Сохранить автомобиль', owner: 'Владелец', vehicleNotes: 'Заметки об автомобиле',
     noVehicles: 'Автомобилей пока нет.', restore: 'Восстановить', archiveOrDelete: 'Убрать карточку',
     archiveClientTitle: 'Убрать клиента?', archiveVehicleTitle: 'Убрать автомобиль?',

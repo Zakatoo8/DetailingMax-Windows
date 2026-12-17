@@ -14,11 +14,11 @@ import type { Client,Vehicle } from '../../db/records'
 import { formatGeneration } from '../../lib/catalog'
 import { formatMoney } from '../../lib/money'
 import { formatPhone,normalizePhone } from '../../lib/phone'
-import { displayPlate,formatPlate,normalizePlate } from '../../lib/plate'
+import { displayPlate,formatPlate } from '../../lib/plate'
 import { ru } from '../../i18n/ru'
 import { CatalogPicker } from '../orders/CatalogPicker'
 import { useCatalogOptions } from '../orders/use-order-catalog'
-import { clientFields,type ClientFields,vehicleFields,type VehicleFields } from './client-form'
+import { clientFields,type ClientFields,vehicleFieldsForEdit,type VehicleFields } from './client-form'
 import { clientSummaries,matchesClient,type ClientSummary } from './client-list'
 import './clients.css'
 
@@ -183,9 +183,10 @@ function VehicleEditor({client,vehicle,orders,onClose,onSaved,onOrder}:{
   client:Client;vehicle?:Vehicle;orders:OrderSummary[];onClose:()=>void;onSaved:(message:string)=>void;onOrder:(order:OrderSummary)=>void
 }){
   const parts=vehicle?.generationId.split('/')??[]
+  const originalPlate=vehicle ? displayPlate(vehicle.plate) : undefined
   const {register,control,setValue,resetField,handleSubmit,watch,getValues,reset,formState:{errors,isSubmitting,isDirty}}=useForm<VehicleFields>({
-    resolver:zodResolver(vehicleFields),defaultValues:{brandId:parts[0]??'',modelId:parts.length>1?parts.slice(0,2).join('/'):'',
-      generationId:vehicle?.generationId??'',plate:vehicle?displayPlate(vehicle.plate):'',notes:vehicle?.notes??''},
+    resolver:zodResolver(vehicleFieldsForEdit(originalPlate)),defaultValues:{brandId:parts[0]??'',modelId:parts.length>1?parts.slice(0,2).join('/'):'',
+      generationId:vehicle?.generationId??'',plate:originalPlate??'',notes:vehicle?.notes??''},
   })
   const brandId=watch('brandId')||undefined
   const draft = useCloseDraft({ id:'vehicle:'+client.id+':'+(vehicle?.id??'new'), dirty:isDirty, busy:isSubmitting, read:()=>getValues(),
@@ -203,7 +204,12 @@ function VehicleEditor({client,vehicle,orders,onClose,onSaved,onOrder}:{
   }
   const submit=handleSubmit(async values=>{
     setError('')
-    try{await vehicles.save({id:vehicle?.id,clientId:client.id,generationId:values.generationId,plate:normalizePlate(values.plate),notes:values.notes});await draft.clear();onSaved(copy.vehicleSaved)}
+    try {
+      await vehicles.save({id:vehicle?.id,clientId:client.id,generationId:values.generationId,
+        plate:values.plate===originalPlate ? undefined : values.plate,notes:values.notes})
+      await draft.clear()
+      onSaved(copy.vehicleSaved)
+    }
     catch(reason){setError(typeof reason==='string'?reason:copy.saveError)}
   })
   async function dispose(){
@@ -231,6 +237,7 @@ function VehicleEditor({client,vehicle,orders,onClose,onSaved,onOrder}:{
               <Controller name="plate" control={control} render={({field})=><Field label={ru.newOrder.plate} {...field} aria-invalid={!!errors.plate}
                 onChange={event=>field.onChange(formatPlate(event.target.value))}/>}/>
             </div>
+            {watch('generationId').endsWith('/unknown')&&<p className="order-muted">{copy.confirmGeneration}</p>}
             <label className="field"><span>{copy.vehicleNotes}</span><textarea {...register('notes')} aria-invalid={!!errors.notes}/></label>
             {draft.notice}
             {errors.notes&&<p className="order-error">{errors.notes.message}</p>}

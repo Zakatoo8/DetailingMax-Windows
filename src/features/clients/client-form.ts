@@ -22,3 +22,9 @@ export const vehicleFields = z.object({
 })
 
 export type VehicleFields = z.infer<typeof vehicleFields>
+
+export function vehicleFieldsForEdit(originalPlate: string | undefined) {
+  return vehicleFields.extend({
+    plate: z.string().refine(value => value === originalPlate || isValidPlate(value), ru.newOrder.invalidPlate),
+  })
+}

@@ -18,7 +18,7 @@ pub struct VehicleDraft {
     id: Option<i64>,
     client_id: i64,
     generation_id: String,
-    plate: String,
+    plate: Option<String>,
     notes: String,
 }
 
@@ -75,6 +75,13 @@ fn save_vehicle_record(
     db: &Connection,
     draft: VehicleDraft,
 ) -> rusqlite::Result<Result<i64, String>> {
+    let invalid_plate = draft
+        .plate
+        .as_deref()
+        .map_or(draft.id.is_none(), |plate| !crate::new_order::valid_plate(plate));
+    if invalid_plate || draft.notes.chars().count() > 4000 {
+        return Ok(Err("Проверьте госномер и заметки автомобиля.".into()));
+    }
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
     let valid_owner: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM clients WHERE id=?1 AND archived=0)",
@@ -106,7 +113,8 @@ fn save_vehicle_record(
     let id =
         if let Some(id) = draft.id {
             if tx.execute(
-            "UPDATE vehicles SET generation_id=?1,plate=?2,notes=?3,legacy_plate=NULL WHERE id=?4 AND client_id=?5",
+            "UPDATE vehicles SET generation_id=?1,plate=coalesce(?2,plate),notes=?3,
+             legacy_plate=CASE WHEN ?2 IS NULL THEN legacy_plate END WHERE id=?4 AND client_id=?5",
             params![draft.generation_id, draft.plate, draft.notes, id, draft.client_id],
         )? == 0
         {
@@ -194,9 +202,6 @@ pub async fn save_client(app: AppHandle, draft: ClientDraft) -> Result<i64, Stri
 
 #[tauri::command]
 pub async fn save_vehicle(app: AppHandle, draft: VehicleDraft) -> Result<i64, String> {
-    if !crate::new_order::valid_plate(&draft.plate) || draft.notes.chars().count() > 4000 {
-        return Err("Проверьте госномер и заметки автомобиля.".into());
-    }
     run(app, move |db| save_vehicle_record(db, draft)).await?
 }
 
@@ -258,7 +263,7 @@ mod tests {
             id,
             client_id,
             generation_id: "lada/2114/I-2001".into(),
-            plate: plate.into(),
+            plate: Some(plate.into()),
             notes: "Кузов".into(),
         }
     }
@@ -289,6 +294,26 @@ mod tests {
             })
             .unwrap();
         assert_eq!(saved, ("Пётр Иванов".into(), "+79000000001".into()));
+    }
+
+    #[test]
+    fn saves_confirmed_generation_without_replacing_imported_plate() {
+        let db = database();
+        let owner = save_client_record(&db, client(None, "+79000000000")).unwrap().unwrap();
+        db.execute(
+            "INSERT INTO vehicles(client_id,generation_id,plate,legacy_plate)
+             VALUES(?1,'lada/2114/I-2001','legacy:fixture:1','Без номера')",
+            [owner],
+        ).unwrap();
+        let mut draft = vehicle(Some(1), owner, "");
+        draft.generation_id = "bmw/3-series/E46-1997".into();
+        draft.plate = None;
+        assert_eq!(save_vehicle_record(&db, draft).unwrap().unwrap(), 1);
+        let actual: (String, String, String) = db.query_row(
+            "SELECT generation_id,plate,legacy_plate FROM vehicles WHERE id=1",
+            [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        ).unwrap();
+        assert_eq!(actual, ("bmw/3-series/E46-1997".into(), "legacy:fixture:1".into(), "Без номера".into()));
     }
 
     #[test]
