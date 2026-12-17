@@ -162,6 +162,87 @@ fn legacy_generation(tx: &Transaction<'_>, brand: &str, model: &str) -> rusqlite
     Ok(generation_key)
 }
 
+fn catalog_name_matches(input: &str, name: &str, aliases: &str) -> bool {
+    let input = input.trim().to_lowercase();
+    name.trim().to_lowercase() == input
+        || serde_json::from_str::<Vec<String>>(aliases)
+            .unwrap_or_default()
+            .iter()
+            .any(|alias| alias.trim().to_lowercase() == input)
+}
+
+fn catalog_generation(
+    tx: &Transaction<'_>,
+    brand: &str,
+    model: &str,
+) -> rusqlite::Result<Option<String>> {
+    let mut stmt = tx.prepare(
+        "SELECT b.name,b.aliases,m.id,m.name,m.aliases,g.id,g.name,g.aliases
+         FROM vehicle_catalog b JOIN vehicle_catalog m ON m.parent_id=b.id
+         JOIN vehicle_catalog g ON g.parent_id=m.id
+         WHERE b.kind='brand' AND m.kind='model' AND g.kind='generation'
+           AND b.id NOT GLOB 'legacy/*' AND g.id NOT GLOB '*/unknown'",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut exact = Vec::new();
+    let mut generations = Vec::new();
+    while let Some(row) = rows.next()? {
+        if !catalog_name_matches(brand, &row.get::<_, String>(0)?, &row.get::<_, String>(1)?) {
+            continue;
+        }
+        let parent: String = row.get(2)?;
+        let id: String = row.get(5)?;
+        if catalog_name_matches(model, &row.get::<_, String>(6)?, &row.get::<_, String>(7)?) {
+            exact.push((parent.clone(), id.clone()));
+        }
+        if catalog_name_matches(model, &row.get::<_, String>(3)?, &row.get::<_, String>(4)?) {
+            generations.push((parent, id));
+        }
+    }
+    if let [(parent, id)] = exact.as_slice() {
+        if generations.iter().all(|(candidate, _)| candidate == parent) {
+            return Ok(Some(id.clone()));
+        }
+    }
+    match generations.as_slice() {
+        [(_, id)] if exact.is_empty() => Ok(Some(id.clone())),
+        [(parent, _), rest @ ..] if !rest.is_empty() && rest.iter().all(|(id, _)| id == parent) => {
+            let id = format!("{parent}/unknown");
+            tx.execute(
+                "INSERT INTO vehicle_catalog(id,parent_id,kind,name)
+                 VALUES(?1,?2,'generation','Поколение не указано') ON CONFLICT(id) DO NOTHING",
+                params![id, parent],
+            )?;
+            Ok(Some(id))
+        }
+        _ => Ok(None),
+    }
+}
+
+pub(crate) fn resolve_imported_vehicles(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    let mut stmt = tx.prepare(
+        "SELECT v.id,b.name,m.name FROM vehicles v
+         JOIN vehicle_catalog g ON g.id=v.generation_id
+         JOIN vehicle_catalog m ON m.id=g.parent_id
+         JOIN vehicle_catalog b ON b.id=m.parent_id
+         WHERE g.id GLOB 'legacy/*/unknown'",
+    )?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, brand, model) in rows {
+        // Earlier imports retained this spelling before they could consult the linked orders.
+        let (brand, model) = match (brand.as_str(), model.as_str()) {
+            ("chevrolertУАЗ", r"c\\Aveo") => ("Chevrolet", "Aveo"),
+            original => original,
+        };
+        if let Some(generation) = catalog_generation(tx, brand, model)? {
+            tx.execute("UPDATE vehicles SET generation_id=?1 WHERE id=?2", params![generation, id])?;
+        }
+    }
+    Ok(())
+}
+
 fn migrate_rows(
     db: &Connection,
     old: &Connection,
@@ -219,6 +300,10 @@ fn migrate_rows(
     let mut cars = old.prepare(
         "SELECT id,client_id,brand,model,plate,coalesce(notes,'') FROM cars ORDER BY id",
     )?;
+    let mut order_models = old.prepare(
+        "SELECT DISTINCT trim(brand),trim(model) FROM orders
+         WHERE car_id=?1 AND trim(brand)<>'' AND trim(model)<>''",
+    )?;
     let mut rows = cars.query([])?;
     while let Some(r) = rows.next()? {
         let id: i64 = r.get(0)?;
@@ -235,12 +320,21 @@ fn migrate_rows(
         let valid_plate = crate::new_order::valid_plate(&plate);
         let brand: String = r.get(2)?;
         let model: String = r.get(3)?;
-        let matches=tx.prepare("SELECT g.id,m.name,b.name FROM vehicle_catalog g JOIN vehicle_catalog m ON m.id=g.parent_id JOIN vehicle_catalog b ON b.id=m.parent_id WHERE g.kind='generation' AND g.id NOT GLOB 'legacy/*'")?
-           .query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?)))?
-           .filter_map(|row|match row {Ok((gen,m,b)) if m.trim().to_lowercase()==model.trim().to_lowercase()&&b.trim().to_lowercase()==brand.trim().to_lowercase()=>Some(Ok(gen)),Ok(_)=>None,Err(e)=>Some(Err(e))}).collect::<rusqlite::Result<Vec<_>>>()?;
-        let generation = match matches.as_slice() {
-            [generation] => generation.clone(),
-            _ => legacy_generation(&tx, &brand, &model)?,
+        let generation = match catalog_generation(&tx, &brand, &model)? {
+            Some(generation) => generation,
+            None => {
+                let hints = order_models
+                    .query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let resolved = match hints.as_slice() {
+                    [(brand, model)] => catalog_generation(&tx, brand, model)?,
+                    _ => None,
+                };
+                match resolved {
+                    Some(generation) => generation,
+                    None => legacy_generation(&tx, &brand, &model)?,
+                }
+            }
         };
         let existing = tx
             .query_row(
@@ -267,7 +361,7 @@ fn migrate_rows(
                     format!("legacy:{}:{id}", report.source)
                 };
                 let keep_original =
-                    !valid_plate || generation.starts_with("legacy/") || existing.is_some();
+                    !valid_plate || generation.ends_with("/unknown") || existing.is_some();
                 let original = keep_original.then_some(original_plate);
                 tx.execute(
                     "INSERT INTO vehicles(client_id,plate,generation_id,notes,legacy_plate)

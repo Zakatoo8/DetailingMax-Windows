@@ -4,7 +4,14 @@ use serde::Deserialize;
 const INITIAL_SCHEMA: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const DOMAIN_SCHEMA: &str = include_str!("migrations/002_domain.sql");
 const CATALOG: &str = include_str!("../../src/lib/vehicle-catalog.json");
-pub(crate) const LATEST: u32 = 16;
+const CATALOG_ADDITIONS: &[&str] = &[
+    "bmw/3-series", "bmw/5-series", "byd/song-plus", "chevrolet/aveo", "chevrolet/cruze",
+    "ford/focus", "gaz/gazelle-next", "honda/civic", "hyundai/accent", "hyundai/avante",
+    "kia/ceed", "kia/rio", "kia/seltos", "lada/niva-legend", "mitsubishi/colt", "moskvich/3",
+    "opel/astra", "peugeot/408", "renault/duster", "renault/megane", "sitrak/c7h",
+    "toyota/avensis", "toyota/camry", "toyota/highlander",
+];
+pub(crate) const LATEST: u32 = 17;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -20,6 +27,8 @@ struct Brand {
 struct Model {
     id: String,
     name: String,
+    #[serde(default)]
+    aliases: Vec<String>,
     generations: Vec<Generation>,
 }
 
@@ -29,6 +38,8 @@ struct Generation {
     name: String,
     year_from: u32,
     year_to: Option<u32>,
+    #[serde(default)]
+    aliases: Vec<String>,
 }
 
 pub fn migrate(db: &mut Connection) -> Result<(), MigrationError> {
@@ -52,7 +63,7 @@ pub(crate) fn migrate_to(db: &mut Connection, target: u32) -> Result<(), Migrati
         match next {
             1 => tx.execute_batch(INITIAL_SCHEMA)?,
             2 => tx.execute_batch(DOMAIN_SCHEMA)?,
-            3 => install_catalog(&tx)?,
+            3 => install_catalog(&tx, false)?,
             4 => tx.execute_batch(include_str!("migrations/004_custom_order_items.sql"))?,
             5 => tx.execute_batch(include_str!("migrations/005_supplier_price.sql"))?,
             6 => tx.execute_batch(include_str!("migrations/006_customer_directory.sql"))?,
@@ -66,6 +77,10 @@ pub(crate) fn migrate_to(db: &mut Connection, target: u32) -> Result<(), Migrati
             14 => tx.execute_batch(include_str!("migrations/014_supplier_cart.sql"))?,
             15 => tx.execute_batch(include_str!("migrations/015_payment_voids.sql"))?,
             16 => tx.execute_batch(include_str!("migrations/016_legacy_vehicle_and_total.sql"))?,
+            17 => {
+                install_catalog(&tx, true)?;
+                crate::legacy_import::resolve_imported_vehicles(&tx)?;
+            }
             _ => unreachable!(),
         }
         tx.pragma_update(None, "user_version", next)?;
@@ -73,13 +88,27 @@ pub(crate) fn migrate_to(db: &mut Connection, target: u32) -> Result<(), Migrati
     }
 }
 
-fn install_catalog(tx: &Transaction<'_>) -> Result<(), MigrationError> {
+fn install_catalog(tx: &Transaction<'_>, additions_only: bool) -> Result<(), MigrationError> {
     let brands: Vec<Brand> = serde_json::from_str(CATALOG)?;
     let mut insert = tx.prepare(
         "INSERT INTO vehicle_catalog (id, parent_id, kind, name, aliases, year_from, year_to)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET aliases=(
+            SELECT json_group_array(value) FROM (
+                SELECT value FROM json_each(vehicle_catalog.aliases)
+                UNION SELECT value FROM json_each(excluded.aliases)
+            )
+         ) WHERE vehicle_catalog.kind=excluded.kind AND vehicle_catalog.parent_id IS excluded.parent_id",
     )?;
-    for brand in brands {
+    for mut brand in brands {
+        if additions_only {
+            brand.models.retain(|model| {
+                CATALOG_ADDITIONS.contains(&format!("{}/{}", brand.id, model.id).as_str())
+            });
+            if brand.models.is_empty() {
+                continue;
+            }
+        }
         insert.execute(params![
             brand.id,
             None::<String>,
@@ -96,7 +125,7 @@ fn install_catalog(tx: &Transaction<'_>) -> Result<(), MigrationError> {
                 brand.id,
                 "model",
                 model.name,
-                "[]",
+                serde_json::to_string(&model.aliases)?,
                 None::<u32>,
                 None::<u32>
             ])?;
@@ -107,7 +136,7 @@ fn install_catalog(tx: &Transaction<'_>) -> Result<(), MigrationError> {
                     model_id,
                     "generation",
                     generation.name,
-                    "[]",
+                    serde_json::to_string(&generation.aliases)?,
                     generation.year_from,
                     generation.year_to
                 ])?;
@@ -351,7 +380,7 @@ mod tests {
         db.execute_batch(INITIAL_SCHEMA).unwrap();
         db.execute_batch(DOMAIN_SCHEMA).unwrap();
         let tx = db.transaction().unwrap();
-        install_catalog(&tx).unwrap();
+        install_catalog(&tx, false).unwrap();
         tx.execute_batch("INSERT INTO clients(name,phone) VALUES('Клиент','+79000000000');
             INSERT INTO vehicles(client_id,generation_id,plate) VALUES(1,'lada/2114/I-2001','А111АА77');
             INSERT INTO orders(client_id,vehicle_id) VALUES(1,1);
