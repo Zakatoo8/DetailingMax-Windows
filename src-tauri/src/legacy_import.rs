@@ -1,9 +1,10 @@
 use rusqlite::{
-    params, Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
+    backup::Backup, params, Connection, OpenFlags, OptionalExtension, Transaction,
+    TransactionBehavior,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fs::File, io, path::Path};
+use std::{collections::BTreeMap, fs::File, io, path::Path, time::Duration};
 use tauri::AppHandle;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -41,20 +42,28 @@ impl Report {
 }
 
 fn open_source(path: &Path) -> Result<(Connection, String), Error> {
-    let wal = path.with_file_name(format!(
-        "{}-wal",
-        path.file_name()
-            .ok_or("Нет имени файла.")?
-            .to_string_lossy()
-    ));
-    if wal.exists() {
-        return Err("Выберите отдельную копию SQLite без файла WAL.".into());
-    }
-    let mut file = File::open(path)?;
-    let mut hash = Sha256::new();
-    io::copy(&mut file, &mut hash)?;
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")?;
+    db.busy_timeout(Duration::from_secs(3))?;
+    db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN;")?;
+    let journal_mode: String = db.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
+    let mut hash = Sha256::new();
+    // Pin the read transaction before calculating the fingerprint.
+    db.query_row("SELECT count(*) FROM sqlite_schema", [], |r| {
+        r.get::<_, i64>(0)
+    })?;
+    if journal_mode == "wal" {
+        // SQLite materializes a consistent read of both the database and its WAL.
+        let snapshot = tempfile::NamedTempFile::new()?;
+        let mut copy = Connection::open(snapshot.path())?;
+        let result = Backup::new(&db, &mut copy)?.step(-1)?;
+        if !matches!(result, rusqlite::backup::StepResult::Done) {
+            return Err("Старая база занята. Закройте DetailingManager и повторите.".into());
+        }
+        io::copy(&mut snapshot.reopen()?, &mut hash)?;
+    } else {
+        // Keep the existing import identity for standalone exports.
+        io::copy(&mut File::open(path)?, &mut hash)?;
+    }
     let integrity: String = db.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
     if integrity != "ok" {
         return Err("Копия старой базы повреждена.".into());
@@ -270,13 +279,24 @@ fn migrate_rows(
 
 async fn execute(
     app: AppHandle,
-    path: String,
+    path: Option<String>,
     token: Option<String>,
     backup: Option<String>,
 ) -> Result<Report, String> {
     crate::inventory::run(app, move |db| {
         let work = || -> Result<Report, Error> {
-            let (old, source) = open_source(Path::new(&path))?;
+            let path = match path {
+                Some(path) => path.into(),
+                None => std::env::var_os("LOCALAPPDATA")
+                    .map(std::path::PathBuf::from)
+                    .ok_or("Не удалось определить папку %LOCALAPPDATA%.")?
+                    .join("DetailingManager")
+                    .join("detailing.db"),
+            };
+            if !path.try_exists()? {
+                return Err("Файл detailing.db не найден. Выберите старую базу вручную.".into());
+            }
+            let (old, source) = open_source(&path)?;
             if let Some(expected) = token {
                 if expected != source {
                     return Err("Копия изменилась. Повторите предпросмотр.".into());
@@ -294,14 +314,14 @@ async fn execute(
 }
 
 #[tauri::command]
-pub async fn preview_legacy(app: AppHandle, path: String) -> Result<Report, String> {
+pub async fn preview_legacy(app: AppHandle, path: Option<String>) -> Result<Report, String> {
     execute(app, path, None, None).await
 }
 
 #[tauri::command]
 pub async fn import_legacy(
     app: AppHandle,
-    path: String,
+    path: Option<String>,
     source: String,
     backup: String,
 ) -> Result<Report, String> {
@@ -311,6 +331,39 @@ pub async fn import_legacy(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_wal_and_detects_changes_after_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("detailing.db");
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;")
+            .unwrap();
+        writer
+            .execute_batch(include_str!("../tests/fixtures/legacy-0.3.1-schema.sql"))
+            .unwrap();
+        writer.execute("INSERT INTO clients(full_name,phone,created_at) VALUES('Клиент','89000000000','2026-01-01')", []).unwrap();
+        assert!(dir.path().join("detailing.db-wal").exists());
+        let (snapshot, token) = open_source(&path).unwrap();
+        let count = |db: &Connection| {
+            db.query_row("SELECT count(*) FROM clients", [], |r| r.get::<_, i64>(0))
+                .unwrap()
+        };
+        assert_eq!(count(&snapshot), 1);
+        assert_eq!(open_source(&path).unwrap().1, token);
+
+        writer
+            .execute("UPDATE clients SET full_name='Новое имя'", [])
+            .unwrap();
+        let (updated, new_token) = open_source(&path).unwrap();
+        assert_ne!(new_token, token);
+        assert_eq!(count(&updated), 1);
+        let name: String = snapshot
+            .query_row("SELECT full_name FROM clients", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(name, "Клиент");
+    }
 
     #[test]
     fn preview_rolls_back_and_reimport_does_not_duplicate() {

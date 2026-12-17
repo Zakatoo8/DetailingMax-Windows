@@ -28,8 +28,9 @@ export const ru = {
   },
   formFeedback: { required: 'Заполните это поле, чтобы продолжить.' },
   legacyImport: {
-    title: 'Импорт из DetailingManager', select: 'Выбрать копию базы',
-    help: 'Выберите отдельную копию detailing.db. Предпросмотр покажет, какие клиенты, автомобили, заказы и складские товары можно перенести.',
+    title: 'Импорт из DetailingManager', installed: 'Открыть базу DetailingManager', select: 'Выбрать файл базы',
+    help: 'Откройте базу из %LOCALAPPDATA%\\DetailingManager или выберите detailing.db вручную. Если рядом есть detailing.db-wal и detailing.db-shm, оставьте их в той же папке.',
+    empty: 'В этой базе нет записей. Выберите другой файл.',
     apply: 'Создать резервную копию и импортировать', error: 'Не удалось прочитать или импортировать старую базу.',
     preview: 'Предпросмотр', complete: 'Импорт завершён', details: 'Таблицы и замечания',
     counts: (added:number,merged:number,skipped:number) => 'Добавлено: '+added+' · Объединено: '+merged+' · Пропущено: '+skipped,
