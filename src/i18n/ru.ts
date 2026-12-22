@@ -14,6 +14,7 @@ export const ru = {
     busy: 'Дождитесь сохранения и повторите закрытие.', error: 'Не удалось закрыть приложение. Попробуйте ещё раз.',
   },
   statistics: {
+    legacySupplierPayment: 'Платёж из DetailingManager',
     vehicles: 'Автомобили', orders: 'Заказы', turnover: 'Сумма заказов', average: 'Средний чек',
     income: 'Поступило от клиентов', outgoing: 'Оплачено поставщику', debts: 'Долг поставщику на сегодня',
     partialDebt: ' + неизвестная сумма', empty: 'Нет записей для этого показателя.',

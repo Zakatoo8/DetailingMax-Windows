@@ -154,6 +154,7 @@ pub struct PaymentEntry {
     amount: i64,
     method: String,
     paid_at: String,
+    notes: Option<String>,
 }
 
 #[tauri::command]
@@ -163,9 +164,11 @@ pub async fn payment_statistics(
     end: String,
 ) -> Result<Vec<PaymentEntry>, String> {
     run(app,move|db|{
-        let mut stmt=db.prepare("SELECT order_id,amount,method,paid_at FROM customer_payments WHERE voided_at IS NULL AND paid_at>=?1 AND paid_at<?2
-            UNION ALL SELECT batch_id,amount,'supplier',paid_at FROM supplier_batch_payments WHERE voided_at IS NULL AND paid_at>=?1 AND paid_at<?2 ORDER BY paid_at DESC")?;
-        let rows=stmt.query_map(params![start,end],|r|Ok(PaymentEntry{target_id:r.get(0)?,amount:r.get(1)?,method:r.get(2)?,paid_at:r.get(3)?}))?.collect();
+        let mut stmt=db.prepare("SELECT order_id,amount,method,paid_at,NULL FROM customer_payments WHERE voided_at IS NULL AND paid_at>=?1 AND paid_at<?2
+            UNION ALL SELECT batch_id,amount,'supplier',paid_at,NULL FROM supplier_batch_payments WHERE voided_at IS NULL AND paid_at>=?1 AND paid_at<?2
+            UNION ALL SELECT old_id,amount,'legacy_supplier',paid_at,notes FROM legacy_supplier_payments WHERE paid_at>=?1 AND paid_at<?2
+            ORDER BY paid_at DESC")?;
+        let rows=stmt.query_map(params![start,end],|r|Ok(PaymentEntry{target_id:r.get(0)?,amount:r.get(1)?,method:r.get(2)?,paid_at:r.get(3)?,notes:r.get(4)?}))?.collect();
         rows
     }).await
 }

@@ -376,9 +376,11 @@ fn migrate_rows(
         record(&tx, &report.source, "car", id, new_id)?;
     }
     import_products(&tx, old, &mut report)?;
+    import_supplier_catalog(&tx, old, &mut report)?;
     import_orders(&tx, old, &mut report)?;
     import_supplier_history(&tx, old, &mut report)?;
-    for table in ["supplier_payments", "app_settings"] {
+    import_supplier_payments(&tx, old, &mut report)?;
+    for table in ["app_settings"] {
         let count = report.tables[table] as usize;
         if count > 0 {
             report.skipped += count;
@@ -584,7 +586,7 @@ fn import_products(
     old: &Connection,
     report: &mut Report,
 ) -> Result<(), Error> {
-    let mut query=old.prepare("SELECT id,name,category,price,in_stock,description,purchase_price,is_consignment,is_supplier_item FROM products ORDER BY id")?;
+    let mut query=old.prepare("SELECT id,name,category,price,in_stock,description,purchase_price,is_consignment FROM products WHERE is_supplier_item=0 ORDER BY id")?;
     let mut rows = query.query([])?;
     while let Some(row) = rows.next()? {
         let id: i64 = row.get(0)?;
@@ -596,7 +598,7 @@ fn import_products(
         let stock: i64 = row.get(4)?;
         let price = cents(row.get(3)?);
         let cost = cents(row.get(6)?);
-        if row.get::<_, i64>(7)? != 0 || row.get::<_, i64>(8)? != 0 {
+        if row.get::<_, i64>(7)? != 0 {
             report.issue(format!("Товар №{id}: комиссионный товар или каталог поставщика требуют отдельного сопоставления."));
             continue;
         }
@@ -612,6 +614,95 @@ fn import_products(
            params![name.trim(),row.get::<_,String>(2)?,stock,cost,price,row.get::<_,String>(5)?])?;
         record(tx, &report.source, "product", id, tx.last_insert_rowid())?;
         report.added += 1;
+    }
+    Ok(())
+}
+
+fn import_supplier_catalog(
+    tx: &Transaction<'_>,
+    old: &Connection,
+    report: &mut Report,
+) -> Result<(), Error> {
+    let mut query = old.prepare(
+        "SELECT id,name,category,price,purchase_price,in_stock,supplier_url,is_consignment,
+                json_object('description',description,'createdAt',created_at,'speakerSize',speaker_size,
+                            'speakerType',speaker_type,'amplifierType',amplifier_type)
+         FROM products WHERE is_supplier_item<>0 ORDER BY id",
+    )?;
+    let mut rows = query.query([])?;
+    let mut list = mapped(tx, &report.source, "supplier_catalog", 0)?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        if mapped(tx, &report.source, "supplier_product", id)?.is_some() {
+            report.merged += 1;
+            continue;
+        }
+        let name: String = row.get(1)?;
+        let category: String = row.get(2)?;
+        let stock: i64 = row.get(5)?;
+        let price = cents(row.get(3)?);
+        let cost = cents(row.get(4)?);
+        if row.get::<_, i64>(7)? != 0 || name.trim().is_empty() || stock < 0
+            || price.is_none() || cost.is_none() {
+            report.issue(format!("Товар поставщика №{id}: несовместимые исходные данные."));
+            continue;
+        }
+        let list_id = match list {
+            Some(id) => id,
+            None => {
+                tx.execute(
+                    "INSERT INTO price_lists(file_name,is_current,items_count)
+                     VALUES('Каталог DetailingManager',NOT EXISTS(SELECT 1 FROM price_lists WHERE is_current=1),0)",
+                    [],
+                )?;
+                let id = tx.last_insert_rowid();
+                record(tx, &report.source, "supplier_catalog", 0, id)?;
+                list = Some(id);
+                id
+            }
+        };
+        tx.execute(
+            "INSERT INTO special_order_products(price_list_id,name,name_key,category,short_name,
+                 cost,price,stock,section,sort_order,source_url,legacy_details)
+             VALUES(?1,?2,?3,?4,?2,?5,?6,?7,?4,?8,?9,?10)",
+            params![list_id,name,crate::supplier_price::key(&name),category,cost,price,stock,id,
+                    row.get::<_, Option<String>>(6)?,row.get::<_, String>(8)?],
+        )?;
+        record(tx, &report.source, "supplier_product", id, tx.last_insert_rowid())?;
+        report.added += 1;
+    }
+    if let Some(id) = list {
+        tx.execute(
+            "UPDATE price_lists SET items_count=(SELECT count(*) FROM special_order_products WHERE price_list_id=?1)
+             WHERE id=?1",
+            [id],
+        )?;
+    }
+    Ok(())
+}
+
+fn import_supplier_payments(
+    tx: &Transaction<'_>,
+    old: &Connection,
+    report: &mut Report,
+) -> Result<(), Error> {
+    let mut query = old.prepare("SELECT id,amount,notes,created_at FROM supplier_payments ORDER BY id")?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let paid_at: String = row.get(3)?;
+        let amount = cents(row.get(1)?).filter(|amount| *amount > 0);
+        if amount.is_none() || chrono::DateTime::parse_from_rfc3339(&paid_at).is_err() {
+            report.issue(format!("Платёж поставщику №{id}: неверная сумма или дата."));
+            continue;
+        }
+        let inserted = tx.execute(
+            "INSERT INTO legacy_supplier_payments(source,old_id,amount,notes,paid_at)
+             VALUES(?1,?2,?3,?4,?5) ON CONFLICT(source,old_id) DO NOTHING",
+            params![report.source,id,amount,row.get::<_, Option<String>>(2)?,paid_at],
+        )?;
+        report.added += inserted;
+        report.merged += 1 - inserted;
     }
     Ok(())
 }

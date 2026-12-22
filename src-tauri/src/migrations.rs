@@ -13,7 +13,7 @@ const CATALOG_ADDITIONS: &[&str] = &[
     "opel/astra", "peugeot/408", "renault/duster", "renault/megane", "sitrak/c7h",
     "toyota/avensis", "toyota/camry", "toyota/highlander",
 ];
-pub(crate) const LATEST: u32 = 19;
+pub(crate) const LATEST: u32 = 20;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
 type OpenGeneration = (String, Option<i64>, Option<i64>);
@@ -89,6 +89,7 @@ pub(crate) fn migrate_to(db: &mut Connection, target: u32) -> Result<(), Migrati
             }
             18 => install_open_catalog(&tx)?,
             19 => install_confirmed_generations(&tx)?,
+            20 => tx.execute_batch(include_str!("migrations/020_legacy_supplier_data.sql"))?,
             _ => unreachable!(),
         }
         tx.pragma_update(None, "user_version", next)?;

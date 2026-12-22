@@ -10,8 +10,9 @@ import { addDays, localDate } from '../calendar/date'
 interface Payment {
   targetId: number
   amount: number
-  method: 'card' | 'cash' | 'supplier'
+  method: 'card' | 'cash' | 'supplier' | 'legacy_supplier'
   paidAt: string
+  notes?: string | null
 }
 interface Batch {
   id: number
@@ -50,8 +51,8 @@ export function Statistics() {
   },[bounds])
   const vehicles = new Map(summary?.orders.map(order=>[order.vehicleId,order]))
   const turnover = summary?.orders.reduce((sum,order)=>sum+order.total,0) ?? 0
-  const payments = summary?.payments.filter(row=>row.method!=='supplier') ?? []
-  const outgoing = summary?.payments.filter(row=>row.method==='supplier') ?? []
+  const payments = summary?.payments.filter(row=>row.method==='cash'||row.method==='card') ?? []
+  const outgoing = summary?.payments.filter(row=>row.method==='supplier'||row.method==='legacy_supplier') ?? []
   const sum = (rows: Payment[]) => rows.reduce((total,item)=>total+item.amount,0)
   const debts = (summary?.batches??[]).filter(b=>b.status==='ordered'||b.status==='received').map(batch=>{
     const total=batch.items.some(item=>item.cost===null)?null:batch.items.reduce((n,item)=>n+item.cost!*item.quantity,0)
@@ -88,7 +89,8 @@ export function Statistics() {
       {['orders','turnover','average'].includes(selected)&&<ul>{summary.orders.map(row=><li key={row.id}>№{row.id} · {date(row.receivedAt)} · {row.brand} {row.model} · {amount(row.total)}</li>)}</ul>}
       {selected==='income'&&<p>Картой {amount(sum(payments.filter(p=>p.method==='card')))} · Наличными {amount(sum(payments.filter(p=>p.method==='cash')))}</p>}
       {['income','outgoing'].includes(selected)&&<ul>{(selected==='income'?payments:outgoing).map((row,i)=><li key={i}>
-        №{row.targetId} · {date(row.paidAt)} · {amount(row.amount)}{row.method==='cash'?' · Наличными':row.method==='card'?' · Картой':''}
+        {row.method==='legacy_supplier'&&<>{copy.legacySupplierPayment} </>}№{row.targetId} · {date(row.paidAt)} · {amount(row.amount)}{row.method==='cash'?' · Наличными':row.method==='card'?' · Картой':''}
+        {row.notes&&<> · {row.notes}</>}
       </li>)}</ul>}
       {selected==='debts'&&<ul>{debts.map(row=><li key={row.id}>Закупка №{row.id} · {row.remaining===null?'Сумма неизвестна':amount(row.remaining)}</li>)}</ul>}
       </>}

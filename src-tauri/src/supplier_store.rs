@@ -166,6 +166,7 @@ pub fn open_list(
 pub fn prune(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.execute(
         "DELETE FROM price_lists WHERE id<>0 AND is_current=0
+           AND NOT EXISTS(SELECT 1 FROM legacy_import_rows WHERE kind='supplier_catalog' AND new_id=price_lists.id)
            AND id NOT IN (SELECT id FROM price_lists WHERE id<>0 ORDER BY id DESC LIMIT 3)
            AND NOT EXISTS (
              SELECT 1 FROM special_order_products p JOIN order_items i ON i.special_order_product_id=p.id
