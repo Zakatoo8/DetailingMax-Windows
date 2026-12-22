@@ -4,7 +4,7 @@
 
 Сопоставление проводилось по марке и модели. Учитывались отдельно проверенные рыночные названия. Для моделей из Дрома рестайлинги объединены в поколение. Где доступна только выгрузка Авто.ру, сохранены опубликованные названия или идентификаторы поколений. Годы из выгрузки отражают интервалы доступных модификаций. Если год отсутствует, поле оставлено пустым.
 
-Источники: [Дром](https://www.drom.ru/catalog/), [публичный каталог Авто.ру](https://st.avto.ru/catalog/cars.xml), [Архив производителя BAC](https://www.bac-mono.com/news/the-evolution-of-mono), [Mitsuoka Nouera](https://en.wikipedia.org/wiki/Mitsuoka_Nouera).
+Использованы автомобильные каталоги, архив производителя и справка по Mitsuoka. [Дром](https://www.drom.ru/catalog/) · [Авто.ру](https://st.avto.ru/catalog/cars.xml) · [Архив производителя BAC](https://www.bac-mono.com/news/the-evolution-of-mono) · [Mitsuoka Nouera](https://en.wikipedia.org/wiki/Mitsuoka_Nouera)
 
 ## Без подтверждённых поколений (128)
 

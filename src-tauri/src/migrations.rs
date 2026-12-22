@@ -97,20 +97,33 @@ pub(crate) fn migrate_to(db: &mut Connection, target: u32) -> Result<(), Migrati
 }
 
 fn install_confirmed_generations(tx: &Transaction<'_>) -> Result<(), MigrationError> {
+    use std::collections::BTreeMap;
+
     let models: Vec<ConfirmedModel> = serde_json::from_str(CATALOG_GENERATIONS)?;
+    let mut list = tx.prepare(
+        "SELECT b.name,m.name,m.id FROM vehicle_catalog m JOIN vehicle_catalog b ON b.id=m.parent_id
+         WHERE b.kind='brand' AND m.kind='model' AND b.id NOT GLOB 'legacy/*' ORDER BY m.id",
+    )?;
+    let mut by_name = BTreeMap::new();
+    let mut rows = list.query([])?;
+    while let Some(row) = rows.next()? {
+        let brand: String = row.get(0)?;
+        let model: String = row.get(1)?;
+        let id: String = row.get(2)?;
+        by_name.entry((brand.to_ascii_lowercase(), model.to_ascii_lowercase())).or_insert(id);
+    }
     let mut insert = tx.prepare(
         "INSERT INTO vehicle_catalog(id,parent_id,kind,name,year_from,year_to)
-         SELECT m.id || '/open-data-confirmed-' || ?3,m.id,'generation',?4,?5,?6
-         FROM vehicle_catalog m JOIN vehicle_catalog b ON b.id=m.parent_id
-         WHERE b.kind='brand' AND m.kind='model'
-           AND b.name=?1 COLLATE NOCASE AND m.name=?2 COLLATE NOCASE
-           AND b.id NOT GLOB 'legacy/*'
-         ORDER BY m.id LIMIT 1
+         VALUES(?1,?2,'generation',?3,?4,?5)
          ON CONFLICT(id) DO NOTHING",
     )?;
     for (brand, model, _, generations) in models {
+        let Some(model_id) = by_name.get(&(brand.to_ascii_lowercase(), model.to_ascii_lowercase())) else {
+            continue;
+        };
         for (index, (name, from, to)) in generations.iter().enumerate() {
-            insert.execute(params![brand, model, index.to_string(), name, from, to])?;
+            let id = format!("{model_id}/open-data-confirmed-{index}");
+            insert.execute(params![id, model_id, name, from, to])?;
         }
     }
     Ok(())
