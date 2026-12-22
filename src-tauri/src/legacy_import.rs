@@ -181,7 +181,8 @@ fn catalog_generation(
          FROM vehicle_catalog b JOIN vehicle_catalog m ON m.parent_id=b.id
          JOIN vehicle_catalog g ON g.parent_id=m.id
          WHERE b.kind='brand' AND m.kind='model' AND g.kind='generation'
-           AND b.id NOT GLOB 'legacy/*' AND g.id NOT GLOB '*/unknown'",
+           AND b.id NOT GLOB 'legacy/*' AND g.id NOT GLOB '*/unknown'
+           AND g.id NOT GLOB '*/open-data-*'",
     )?;
     let mut rows = stmt.query([])?;
     let mut exact = Vec::new();

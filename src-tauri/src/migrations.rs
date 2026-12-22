@@ -4,6 +4,7 @@ use serde::Deserialize;
 const INITIAL_SCHEMA: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const DOMAIN_SCHEMA: &str = include_str!("migrations/002_domain.sql");
 const CATALOG: &str = include_str!("../../src/lib/vehicle-catalog.json");
+const OPEN_CATALOG: &str = include_str!("../../src/lib/open-vehicle-catalog.json");
 const CATALOG_ADDITIONS: &[&str] = &[
     "bmw/3-series", "bmw/5-series", "byd/song-plus", "chevrolet/aveo", "chevrolet/cruze",
     "ford/focus", "gaz/gazelle-next", "honda/civic", "hyundai/accent", "hyundai/avante",
@@ -11,9 +12,12 @@ const CATALOG_ADDITIONS: &[&str] = &[
     "opel/astra", "peugeot/408", "renault/duster", "renault/megane", "sitrak/c7h",
     "toyota/avensis", "toyota/camry", "toyota/highlander",
 ];
-pub(crate) const LATEST: u32 = 17;
+pub(crate) const LATEST: u32 = 18;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
+type OpenGeneration = (String, Option<i64>, Option<i64>);
+type OpenModel = (String, Vec<OpenGeneration>);
+type OpenBrand = (String, Vec<OpenModel>);
 
 #[derive(Deserialize)]
 struct Brand {
@@ -81,11 +85,58 @@ pub(crate) fn migrate_to(db: &mut Connection, target: u32) -> Result<(), Migrati
                 install_catalog(&tx, true)?;
                 crate::legacy_import::resolve_imported_vehicles(&tx)?;
             }
+            18 => install_open_catalog(&tx)?,
             _ => unreachable!(),
         }
         tx.pragma_update(None, "user_version", next)?;
         tx.commit()?;
     }
+}
+
+fn install_open_catalog(tx: &Transaction<'_>) -> Result<(), MigrationError> {
+    use rusqlite::OptionalExtension;
+    let catalog: Vec<OpenBrand> = serde_json::from_str(OPEN_CATALOG)?;
+    let mut existing = tx.prepare(
+        "SELECT id FROM vehicle_catalog
+         WHERE parent_id IS ?1 AND kind=?2 AND name=?3 COLLATE NOCASE
+           AND id NOT GLOB 'legacy/*' AND id NOT GLOB '*open-data-*'
+         ORDER BY id LIMIT 1",
+    )?;
+    let mut insert = tx.prepare(
+        "INSERT INTO vehicle_catalog(id,parent_id,kind,name,year_from,year_to)
+         VALUES(?1,?2,?3,?4,?5,?6)",
+    )?;
+    for (brand_index, (brand, models)) in catalog.iter().enumerate() {
+        let brand_id: String = match existing
+            .query_row(params![None::<&str>, "brand", brand], |row| row.get(0))
+            .optional()?
+        {
+            Some(id) => id,
+            None => {
+                let id = format!("open-data-{brand_index}");
+                insert.execute(params![id, None::<&str>, "brand", brand, None::<i64>, None::<i64>])?;
+                id
+            }
+        };
+        for (model_index, (model, generations)) in models.iter().enumerate() {
+            let model_id: String = match existing
+                .query_row(params![brand_id, "model", model], |row| row.get(0))
+                .optional()?
+            {
+                Some(id) => id,
+                None => {
+                    let id = format!("{brand_id}/open-data-{model_index}");
+                    insert.execute(params![id, brand_id, "model", model, None::<i64>, None::<i64>])?;
+                    id
+                }
+            };
+            for (index, (name, from, to)) in generations.iter().enumerate() {
+                let id = format!("{model_id}/open-data-{brand_index}-{model_index}-{index}");
+                insert.execute(params![id, model_id, "generation", name, from, to])?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn install_catalog(tx: &Transaction<'_>, additions_only: bool) -> Result<(), MigrationError> {
@@ -149,6 +200,46 @@ fn install_catalog(tx: &Transaction<'_>, additions_only: bool) -> Result<(), Mig
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_catalog_preserves_every_source_generation() {
+        let catalog: Vec<OpenBrand> = serde_json::from_str(OPEN_CATALOG).unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate(&mut db).unwrap();
+        let mut inserted = db.prepare(
+            "SELECT g.name,g.year_from,g.year_to,m.name,b.name
+             FROM vehicle_catalog g JOIN vehicle_catalog m ON m.id=g.parent_id
+             JOIN vehicle_catalog b ON b.id=m.parent_id
+             WHERE g.id GLOB '*/open-data-*'",
+        ).unwrap().query_map([], |row| Ok((
+            row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?,
+            row.get::<_, Option<i64>>(2)?, row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
+        ))).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap();
+        let mut expected = Vec::new();
+        let mut model_exists = db.prepare(
+            "SELECT EXISTS(SELECT 1 FROM vehicle_catalog m JOIN vehicle_catalog b ON b.id=m.parent_id
+             WHERE m.kind='model' AND m.name=?1 COLLATE NOCASE AND b.name=?2 COLLATE NOCASE)",
+        ).unwrap();
+        for (brand, models) in catalog {
+            for (model, generations) in models {
+                let exists: bool = model_exists.query_row(params![model, brand], |row| row.get(0)).unwrap();
+                assert!(exists, "{brand} {model}");
+                for (name, from, to) in generations {
+                    expected.push((name, from, to, model.to_lowercase(), brand.to_lowercase()));
+                }
+            }
+        }
+        for (_, _, _, model, brand) in &mut inserted {
+            *model = model.to_lowercase();
+            *brand = brand.to_lowercase();
+        }
+        expected.sort();
+        inserted.sort();
+        assert_eq!(inserted.len(), 8_102);
+        assert!(inserted == expected);
+    }
 
     #[test]
     fn opening_an_older_database_backs_it_up_before_upgrade() {
