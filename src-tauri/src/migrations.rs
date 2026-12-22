@@ -5,6 +5,7 @@ const INITIAL_SCHEMA: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value
 const DOMAIN_SCHEMA: &str = include_str!("migrations/002_domain.sql");
 const CATALOG: &str = include_str!("../../src/lib/vehicle-catalog.json");
 const OPEN_CATALOG: &str = include_str!("../../src/lib/open-vehicle-catalog.json");
+const CATALOG_GENERATIONS: &str = include_str!("../../src/lib/open-vehicle-generations.json");
 const CATALOG_ADDITIONS: &[&str] = &[
     "bmw/3-series", "bmw/5-series", "byd/song-plus", "chevrolet/aveo", "chevrolet/cruze",
     "ford/focus", "gaz/gazelle-next", "honda/civic", "hyundai/accent", "hyundai/avante",
@@ -12,12 +13,13 @@ const CATALOG_ADDITIONS: &[&str] = &[
     "opel/astra", "peugeot/408", "renault/duster", "renault/megane", "sitrak/c7h",
     "toyota/avensis", "toyota/camry", "toyota/highlander",
 ];
-pub(crate) const LATEST: u32 = 18;
+pub(crate) const LATEST: u32 = 19;
 
 type MigrationError = Box<dyn std::error::Error + Send + Sync>;
 type OpenGeneration = (String, Option<i64>, Option<i64>);
 type OpenModel = (String, Vec<OpenGeneration>);
 type OpenBrand = (String, Vec<OpenModel>);
+type ConfirmedModel = (String, String, String, Vec<OpenGeneration>);
 
 #[derive(Deserialize)]
 struct Brand {
@@ -86,11 +88,32 @@ pub(crate) fn migrate_to(db: &mut Connection, target: u32) -> Result<(), Migrati
                 crate::legacy_import::resolve_imported_vehicles(&tx)?;
             }
             18 => install_open_catalog(&tx)?,
+            19 => install_confirmed_generations(&tx)?,
             _ => unreachable!(),
         }
         tx.pragma_update(None, "user_version", next)?;
         tx.commit()?;
     }
+}
+
+fn install_confirmed_generations(tx: &Transaction<'_>) -> Result<(), MigrationError> {
+    let models: Vec<ConfirmedModel> = serde_json::from_str(CATALOG_GENERATIONS)?;
+    let mut insert = tx.prepare(
+        "INSERT INTO vehicle_catalog(id,parent_id,kind,name,year_from,year_to)
+         SELECT m.id || '/open-data-confirmed-' || ?3,m.id,'generation',?4,?5,?6
+         FROM vehicle_catalog m JOIN vehicle_catalog b ON b.id=m.parent_id
+         WHERE b.kind='brand' AND m.kind='model'
+           AND b.name=?1 COLLATE NOCASE AND m.name=?2 COLLATE NOCASE
+           AND b.id NOT GLOB 'legacy/*'
+         ORDER BY m.id LIMIT 1
+         ON CONFLICT(id) DO NOTHING",
+    )?;
+    for (brand, model, _, generations) in models {
+        for (index, (name, from, to)) in generations.iter().enumerate() {
+            insert.execute(params![brand, model, index.to_string(), name, from, to])?;
+        }
+    }
+    Ok(())
 }
 
 fn install_open_catalog(tx: &Transaction<'_>) -> Result<(), MigrationError> {
@@ -202,6 +225,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn installs_confirmed_generations_on_catalog_models() {
+        let models: Vec<ConfirmedModel> = serde_json::from_str(CATALOG_GENERATIONS).unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate(&mut db).unwrap();
+        let mut query = db.prepare(
+            "SELECT g.name,g.year_from,g.year_to FROM vehicle_catalog g
+             JOIN vehicle_catalog m ON m.id=g.parent_id
+             JOIN vehicle_catalog b ON b.id=m.parent_id
+             WHERE b.name=?1 COLLATE NOCASE AND m.name=?2 COLLATE NOCASE
+               AND g.id LIKE '%/open-data-confirmed-%' ORDER BY g.rowid",
+        ).unwrap();
+        assert!(!models.is_empty());
+        for (brand, model, _, expected) in models {
+            let actual: Vec<OpenGeneration> = query
+                .query_map(params![brand, model], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .unwrap().collect::<rusqlite::Result<_>>().unwrap();
+            assert_eq!(actual, expected, "{brand} {model}");
+        }
+    }
+
+    #[test]
     fn open_catalog_preserves_every_source_generation() {
         let catalog: Vec<OpenBrand> = serde_json::from_str(OPEN_CATALOG).unwrap();
         let mut db = Connection::open_in_memory().unwrap();
@@ -211,7 +256,7 @@ mod tests {
             "SELECT g.name,g.year_from,g.year_to,m.name,b.name
              FROM vehicle_catalog g JOIN vehicle_catalog m ON m.id=g.parent_id
              JOIN vehicle_catalog b ON b.id=m.parent_id
-             WHERE g.id GLOB '*/open-data-*'",
+             WHERE g.id GLOB '*/open-data-*' AND g.id NOT GLOB '*/open-data-confirmed-*'",
         ).unwrap().query_map([], |row| Ok((
             row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?,
             row.get::<_, Option<i64>>(2)?, row.get::<_, String>(3)?,
