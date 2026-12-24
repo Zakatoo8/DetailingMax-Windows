@@ -1,7 +1,7 @@
 {
   "name": "detailingmax",
   "version": "0.3.2",
-  "description": "Здесь есть всё, чтобы нейросеть собрала приложение точь в точь как в прототипе.",
+  "description": "Локальное приложение для управления детейлинг-студией на Windows.",
   "main": "index.js",
   "scripts": {
     "test": "vitest run",
