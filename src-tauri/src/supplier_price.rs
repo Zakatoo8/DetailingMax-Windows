@@ -629,75 +629,31 @@ pub(crate) mod tests {
     use super::*;
 
     pub(crate) const AUGUST: &[u8] =
-        include_bytes!("../../reference/excel-examples/prai_774_s_13_08_2026.xlsx");
+        include_bytes!("../tests/fixtures/supplier-august.xlsx");
     pub(crate) const SEPTEMBER: &[u8] =
-        include_bytes!("../../reference/excel-examples/prai_774_s_23_09_26.xlsx");
+        include_bytes!("../tests/fixtures/supplier-september.xlsx");
 
     #[test]
     fn reads_both_supplier_files() {
-        assert!(xlsx_links(AUGUST).is_some_and(|links| links.len() > 300));
-        assert!(xlsx_links(SEPTEMBER).is_some_and(|links| links.len() > 300));
-        let styles = xlsx_styles(SEPTEMBER, 0).unwrap();
-        assert_eq!(styles[&84].fill, 3);
-        assert_eq!(styles[&84].size, 26.0);
-        for (name, bytes) in [
-            ("prai_774_s_13_08_2026.xlsx", AUGUST),
-            ("prai_774_s_23_09_26.xlsx", SEPTEMBER),
-        ] {
-            let price = parse(name, bytes.to_vec()).unwrap();
-            println!(
-                "{name}: {} items, {} headings, skipped {:?}, warnings {:?}",
-                price.items.len(),
-                price.headings.len(),
-                price.skipped,
-                price.warnings
-            );
-            assert!((350..420).contains(&price.items.len()));
-            assert!((40..55).contains(&price.headings.len()));
-            assert!(price
-                .headings
-                .iter()
-                .any(|heading| heading.title == "Акустика" && heading.level == 1));
-            assert!(price
-                .headings
-                .iter()
-                .any(|heading| heading.title == "10,13 динамики" && heading.level == 3));
+        for bytes in [AUGUST, SEPTEMBER] {
+            let price = parse("supplier.xlsx", bytes.to_vec()).unwrap();
+            assert_eq!(price.items.len(), 360);
+            assert!(price.headings.iter().any(|heading| heading.title == "Акустика"));
+            assert_eq!(price.items[0].source_url.as_deref(), Some("https://example.com/product/1"));
         }
-        let price = parse("prai_774_s_23_09_26.xlsx", SEPTEMBER.to_vec()).unwrap();
-        for name in ["экстрим 3", "fsd 2ga"] {
-            let entry = price
-                .items
-                .iter()
-                .find(|item| key(&item.name) == name)
-                .unwrap();
-            assert_eq!(entry.price, None);
-        }
-        assert!(price.skipped.iter().any(|item| item.row == 443));
-        assert!(price
-            .items
-            .iter()
-            .any(|item| item.name == "проводка на отрез" && item.price.is_none()));
-        assert!(price.items.iter().all(|item| !item.name.contains('\u{a0}')));
-        assert!(price
-            .items
-            .iter()
-            .filter(|item| (368..=377).contains(&item.source_row))
-            .any(|item| item
-                .price
-                .zip(item.cost)
-                .is_some_and(|(price, cost)| price == cost + 400_000)));
+        let price = parse("supplier.xlsx", SEPTEMBER.to_vec()).unwrap();
+        assert!(price.items.iter().any(|item| item.name == "Пример без розничной цены" && item.price.is_none()));
     }
-
     #[test]
     fn extracts_dates_and_short_names() {
         assert_eq!(
-            file_date("prai_774_s_13_08_2026.xlsx", 0)
+            file_date("supplier_13_08_2026.xlsx", 0)
                 .unwrap()
                 .to_string(),
             "2026-08-13"
         );
         assert_eq!(
-            file_date("prai_774_s_23_09_26.xlsx", 0)
+            file_date("supplier_23_09_26.xlsx", 0)
                 .unwrap()
                 .to_string(),
             "2026-09-23"

@@ -77,8 +77,8 @@ try {
   }
   const appInfo = await invoke('get_app_info')
   assert.equal(resolve(appInfo.path), resolve(root, 'db'), 'The test executable must use the isolated QA database')
-  const bytes=[...await readFile('reference/excel-examples/prai_774_s_23_09_26.xlsx')]
-  await invoke('replace_supplier_price',{filename:'prai_774_s_23_09_26.xlsx',bytes,
+  const bytes=[...await readFile('src-tauri/tests/fixtures/supplier-september.xlsx')]
+  await invoke('replace_supplier_price',{filename:'supplier_23_09_26.xlsx',bytes,
     draft:{date:'2026-09-23',expectedCurrent:null,allowOlder:false,levels:{}}})
   const catalog=await invoke('list_special_order_products')
   assert.ok(catalog.length>300)

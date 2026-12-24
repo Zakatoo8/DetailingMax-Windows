@@ -421,7 +421,7 @@ mod tests {
              INSERT INTO orders(client_id,vehicle_id) VALUES(1,1);
              INSERT INTO order_items(order_id,kind,special_order_product_id,name,default_price,price,quantity,purchase_status)
              SELECT 1,'product',id,name,price,price+100,1,'ordered' FROM special_order_products
-             WHERE name='Усилитель AMP PRO 1.500' LIMIT 1;",
+             WHERE name='Пример товара 1' LIMIT 1;",
         ).unwrap();
         db.execute_batch("CREATE TRIGGER reject_import BEFORE INSERT ON special_order_products BEGIN SELECT RAISE(ABORT, 'QA'); END;").unwrap();
         assert!(replacement(
@@ -446,7 +446,7 @@ mod tests {
         .unwrap()
         .id;
         let after = active_items(&db).unwrap();
-        assert_eq!(after.len(), 382);
+        assert_eq!(after.len(), 360);
         let changes = compare(before.clone(), after);
         assert_eq!(
             (
@@ -455,7 +455,7 @@ mod tests {
                 changes.prices_changed,
                 changes.stock_changed
             ),
-            (28, 24, 5, 165)
+            (2, 2, 1, 1)
         );
         let snapshot: (i64, String, i64, i64) = db
             .query_row(
@@ -466,7 +466,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(snapshot.0, august);
-        assert_eq!(snapshot.1, "Усилитель AMP PRO 1.500");
+        assert_eq!(snapshot.1, "Пример товара 1");
         assert_eq!(snapshot.2, snapshot.3 + 100);
         let archived_id = db
             .query_row(
@@ -476,7 +476,7 @@ mod tests {
             )
             .unwrap();
         let missing_price_id = db.query_row(
-            "SELECT id FROM special_order_products WHERE price_list_id=?1 AND name='fsd 2ga' AND price IS NULL",
+            "SELECT id FROM special_order_products WHERE price_list_id=?1 AND name='Пример без розничной цены' AND price IS NULL",
             [september], |row| row.get(0),
         ).unwrap();
         {
