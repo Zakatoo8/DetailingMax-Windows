@@ -1,6 +1,6 @@
 {
   "name": "detailingmax",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Локальное приложение для управления детейлинг-студией на Windows.",
   "main": "index.js",
   "scripts": {
