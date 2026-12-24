@@ -12,6 +12,11 @@
     main { width: min(100%, 760px); }
     header { margin-bottom: 36px; }
     h1 { margin: 0 0 10px; font-size: clamp(2.5rem, 9vw, 4.5rem); letter-spacing: -.07em; line-height: 1.05; }
+    .version { display: inline-block; margin: 0 0 12px; padding: 5px 10px; border: 1px solid #62523d; border-radius: 999px; color: #ead2ae; font-size: .9rem; font-weight: 650; }
+    .changes { margin-top: 16px; }
+    .changes ul { margin: 0; padding-left: 1.25em; color: #b4b1ab; line-height: 1.55; }
+    .changes li + li { margin-top: 8px; }
+    .changes li::marker { color: #d6ba90; }
     h2 { margin: 0; font-size: 1.25rem; }
     p { margin: 0; color: #b4b1ab; line-height: 1.55; }
     .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -28,7 +33,8 @@
   <main>
     <header>
       <h1>DetailingMax</h1>
-      <p id="version" aria-live="polite">Версия 0.3.2 для Windows 10 и 11 (64-разрядная)</p>
+      <p class="version" id="version" aria-live="polite">Версия 0.3.2</p>
+      <p>Windows 10 и 11 (x64)</p>
     </header>
     <div class="options">
       <section>
@@ -42,8 +48,29 @@
         <a id="offline" href="https://github.com/Zakatoo8/DetailingMax-Windows/releases/download/v0.3.2-schema20/DetailingMax-0.3.2-schema20-offline-setup.exe">Скачать офлайн <small>307 МБ</small></a>
       </section>
     </div>
+    <section class="changes" aria-labelledby="changes-title">
+      <h2 id="changes-title">Что нового</h2>
+      <ul id="changes">
+        <li>Расширен встроенный справочник марок, моделей и поколений автомобилей.</li>
+        <li>При импорте из DetailingManager сохраняются исходные суммы заказов и номера машин, в том числе нестандартные.</li>
+        <li>Из старой базы теперь переносятся каталог поставщика и платежи без привязки к заказам.</li>
+      </ul>
+    </section>
   </main>
   <script>
+    function releaseChanges(body) {
+      const lines = (body || '').split(/\r?\n/);
+      const heading = lines.findIndex(line => /^#{1,6}\s+(что нового|изменения|what.s changed|what.s new|changelog)\s*$/i.test(line.trim()));
+      const nextSection = heading < 0 ? -1 : lines.findIndex((line, index) => index > heading && /^#{1,2}\s/.test(line.trim()));
+      const source = heading < 0 ? lines : lines.slice(heading + 1, nextSection < 0 ? undefined : nextSection);
+      return source
+        .map(line => line.trim())
+        .filter(line => line && !/^#{1,6}\s/.test(line) && !/^\[[^\]]+\]\([^)]+\)$/.test(line))
+        .map(line => line.replace(/^(?:[-*+]\s+|\d+[.)]\s+)/, '')
+          .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
+          .replace(/\*\*([^*]+)\*\*|`([^`]+)`/g, (_, bold, code) => bold || code));
+    }
+
     async function updateDownloads() {
       const repository = 'Zakatoo8/DetailingMax-Windows';
       const response = await fetch('https://api.github.com/repos/' + repository + '/releases/latest', {
@@ -76,8 +103,16 @@
         link.href = asset.browser_download_url;
         link.querySelector('small').textContent = size.format(asset.size / 1000000) + ' МБ';
       }
-      document.getElementById('version').textContent =
-        'Версия ' + online.version + ' для Windows 10 и 11 (64-разрядная)';
+      const version = online.version.replace(/-schema\d+$/i, '');
+      document.getElementById('version').textContent = 'Версия ' + version;
+
+      const changes = releaseChanges(release.body);
+      const items = (changes.length ? changes : ['Список изменений для этой версии не опубликован.']).map(text => {
+        const item = document.createElement('li');
+        item.textContent = text;
+        return item;
+      });
+      document.getElementById('changes').replaceChildren(...items);
     }
 
     // Keep the embedded release links when the API is unavailable.
