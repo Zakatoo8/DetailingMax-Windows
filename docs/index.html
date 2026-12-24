@@ -65,14 +65,41 @@
     .changes ul { margin: 14px 0 0; padding-left: 1.25em; color: var(--muted); line-height: 1.6; }
     .changes li + li { margin-top: 8px; }
     .changes li::marker { color: var(--gold); }
-    footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 22px 4px 4px; color: var(--muted); font-size: .91rem; }
-    footer strong { color: var(--gold); font-weight: 650; }
     @media (max-width: 640px) {
       body { padding: 16px; }
       .hero { grid-template-columns: 1fr; min-height: auto; }
       .hero img { grid-row: 1; width: 92px; justify-self: start; }
       .options { grid-template-columns: 1fr; }
       .options section, .changes { padding: 20px; }
+    }
+    .community {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 18px;
+      margin-top: 14px;
+      padding: 22px 24px;
+      border: 1px solid #554331;
+      border-radius: 20px;
+      background: linear-gradient(110deg, #261e17, #171513 75%);
+    }
+    .community-mark {
+      display: grid;
+      width: 52px;
+      height: 52px;
+      place-items: center;
+      border: 1px solid #6b563e;
+      border-radius: 15px;
+      color: var(--gold);
+      font-size: 1.1rem;
+      font-weight: 800;
+      letter-spacing: -.08em;
+    }
+    .community p { margin-bottom: 3px; font-size: .88rem; }
+    .community-link { margin: 0; white-space: nowrap; }
+    @media (max-width: 640px) {
+      .community { grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 20px; }
+      .community-link { grid-column: 1 / -1; }
     }
   </style>
 </head>
@@ -107,7 +134,14 @@
         <li>Из старой базы теперь переносятся каталог поставщика и платежи без привязки к заказам.</li>
       </ul>
     </section>
-    <footer><span>Сделано по заказу</span><strong>Max Antonets</strong></footer>
+    <footer class="community" aria-labelledby="community-title">
+      <span class="community-mark" aria-hidden="true">VK</span>
+      <div>
+        <p>Сделано по заказу</p>
+        <h2 id="community-title">Max Antonets</h2>
+      </div>
+      <a class="download secondary community-link" href="https://vk.ru/ms_tim23">Группа ВКонтакте <span aria-hidden="true">↗</span></a>
+    </footer>
   </main>
   <script>
     function releaseChanges(body) {
